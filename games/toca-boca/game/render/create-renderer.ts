@@ -24,7 +24,7 @@ import {
   drawRoomPreview,
   type PieceImages,
 } from './draw-pieces';
-import { createRoomLayer } from './draw-room';
+import { createRoomLayer, drawBackdrop } from './draw-room';
 import { COLORS, WALLPAPERS } from './theme';
 
 import type { WallpaperId } from '../catalog';
@@ -83,14 +83,18 @@ const drawSweep = (
  * front, the panel, the HUD, then the piece under the finger and the effects on top.
  */
 export const createRenderer = () => {
-  const rooms = new Map<string, HTMLCanvasElement | null>();
+  const rooms = new Map<WallpaperId, HTMLCanvasElement | null>();
+  let lastRatio = 0;
 
   const roomLayer = (wallpaper: WallpaperId, pixelRatio: number) => {
-    const key = `${wallpaper}@${pixelRatio}`;
-    if (!rooms.has(key)) {
-      rooms.set(key, createRoomLayer(WALLPAPERS[wallpaper], pixelRatio));
+    if (lastRatio !== pixelRatio) {
+      rooms.clear();
+      lastRatio = pixelRatio;
     }
-    return rooms.get(key) ?? null;
+    if (!rooms.has(wallpaper)) {
+      rooms.set(wallpaper, createRoomLayer(WALLPAPERS[wallpaper], pixelRatio));
+    }
+    return rooms.get(wallpaper) ?? null;
   };
 
   const drawFrame = (
@@ -100,7 +104,7 @@ export const createRenderer = () => {
   ) => {
     const pixelRatio = context.getTransform().a || 1;
     const room = roomLayer(state.wallpaper, pixelRatio);
-    context.clearRect(0, 0, STAGE.width, STAGE.height);
+    drawBackdrop(context);
     const drawLayout = () => {
       if (room) context.drawImage(room, 0, 0, STAGE.width, STAGE.height);
       drawPlacedPieces(context, state, input.pieceImages);

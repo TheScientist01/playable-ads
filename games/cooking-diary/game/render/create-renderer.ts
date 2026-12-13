@@ -2,8 +2,9 @@ import {
   drawFloaters,
   drawParticles,
 } from '../../../../runtime/effects';
+import { drawScenery } from '../../../../runtime/scenery';
 
-import { KITCHEN, STAGE, TIMING } from '../config';
+import { COUNTER, KITCHEN, STAGE, TIMING } from '../config';
 import { demandFor } from '../customers';
 import { DISHES } from '../dishes';
 import { applianceRect, slotCenter } from '../layout';
@@ -190,9 +191,9 @@ export const createRenderer = () => {
     const blit = (layer: HTMLCanvasElement | undefined) => {
       if (layer) context.drawImage(layer, 0, 0, STAGE.width, STAGE.height);
     };
-    context.clearRect(0, 0, STAGE.width, STAGE.height);
-
-    blit(scene?.wall);
+    if (scene) {
+      drawScenery(context, scene.wall, STAGE, STAGE.height - KITCHEN.island.front, COUNTER.top);
+    }
     drawCustomerFigures(
       context,
       state.customers,

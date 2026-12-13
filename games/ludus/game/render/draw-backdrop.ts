@@ -219,7 +219,9 @@ export const createBackdropLayer = (
   layer.height = Math.round(STAGE.height * pixelRatio);
   const context = layer.getContext('2d');
   if (!context) return null;
-  context.scale(pixelRatio, pixelRatio);
+  // The viewport scale can produce fractional pixels. Fill the rounded buffer
+  // exactly so extending the painting never magnifies a translucent last row.
+  context.scale(layer.width / STAGE.width, layer.height / STAGE.height);
 
   if (!arenaImage && templeImage) {
     context.drawImage(templeImage, 0, 0, STAGE.width, STAGE.height);

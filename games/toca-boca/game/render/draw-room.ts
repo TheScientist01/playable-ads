@@ -1,4 +1,5 @@
 import { roundRectPath } from '../../../../runtime/canvas-text';
+import { fillViewport, viewportBounds } from '../../../../runtime/stage-fit';
 
 import { ROOM, STAGE } from '../config';
 import { COLORS, OUTLINE, type WallpaperStyle } from './theme';
@@ -112,21 +113,22 @@ export const drawWallpaper = (
   }
 };
 
-const drawBackdrop = (context: CanvasRenderingContext2D) => {
+export const drawBackdrop = (context: CanvasRenderingContext2D) => {
+  const { left, top, right, bottom } = viewportBounds(context);
   context.fillStyle = COLORS.backdrop;
-  context.fillRect(0, 0, STAGE.width, STAGE.height);
+  fillViewport(context);
   context.fillStyle = COLORS.backdropDots;
-  for (let y = 20; y < STAGE.height; y += BACKDROP_DOT_STEP) {
-    for (
-      let x = (y / BACKDROP_DOT_STEP) % 2 === 0 ? 20 : 43;
-      x < STAGE.width;
-      x += BACKDROP_DOT_STEP
-    ) {
-      context.beginPath();
+  const step = BACKDROP_DOT_STEP;
+  context.beginPath();
+  for (let row = Math.floor(top / step); row * step < bottom; row++) {
+    const y = 20 + row * step;
+    const offset = row % 2 === 0 ? 20 : 43;
+    for (let x = (Math.floor(left / step) - 1) * step + offset; x < right + 7; x += step) {
+      context.moveTo(x + 7, y);
       context.arc(x, y, 7, 0, Math.PI * 2);
-      context.fill();
     }
   }
+  context.fill();
 };
 
 const drawFloor = (context: CanvasRenderingContext2D) => {
@@ -187,7 +189,6 @@ export const createRoomLayer = (
   if (!context) return null;
   context.scale(pixelRatio, pixelRatio);
 
-  drawBackdrop(context);
   context.save();
   roundRectPath(
     context,

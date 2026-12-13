@@ -1,61 +1,51 @@
-import type { Point } from './types';
+type Size = { width: number; height: number };
+type Insets = { top: number; bottom: number; left: number; right: number };
 
-export type StageFit = 'width' | 'contain';
+/** Logical scenery above and below the controls that can sit behind system UI. */
+export type Stage = Size & { trimTop?: number; trimBottom?: number };
 
-export type FitBox = {
-  scale: number;
-  offsetX: number;
-  offsetY: number;
+export const fitStage = (
+  viewport: Size,
+  stage: Stage,
+  safe: Insets,
+) => {
+  const { width, height, trimTop = 0, trimBottom = 0 } = stage;
+  const availableWidth = Math.max(1, viewport.width - safe.left - safe.right);
+  const availableHeight = Math.max(1, viewport.height - safe.top - safe.bottom);
+  const heightScale = availableHeight / (height - trimTop - trimBottom);
+  // Use the phone's width. On very short or landscape displays, extend the
+  // scenery sideways instead of squashing the game or cropping touch targets.
+  const widthScale = availableWidth / width;
+  const minAspect = Math.min(1, Math.max(0.84, availableWidth / availableHeight));
+  const scaleX = Math.min(widthScale, heightScale / minAspect);
+  const scaleY = Math.min(scaleX, heightScale);
+  const left = safe.left + (availableWidth - width * scaleX) / 2;
+  const top =
+    safe.top + (availableHeight - (height - trimTop - trimBottom) * scaleY) / 2 -
+    trimTop * scaleY;
+  return { left, top, scaleX, scaleY };
 };
 
-/**
- * How a logical stage sits inside a box with `object-fit: contain`: the largest uniform scale that
- * fits, centred. A playable ad runs at every aspect ratio — a tall phone, a tablet, a landscape
- * banner — so the stage is letterboxed rather than stretched or cropped.
- */
-export const containFit = (
-  boxWidth: number,
-  boxHeight: number,
-  logicalWidth: number,
-  logicalHeight: number,
-): FitBox => {
-  const scale = Math.min(boxWidth / logicalWidth, boxHeight / logicalHeight);
+/** Canvas-local CSS pixels → game coordinates, using the exact drawing transform. */
+export const toStagePoint = (x: number, y: number, fit: ReturnType<typeof fitStage>) => ({
+  x: (x - fit.left) / fit.scaleX,
+  y: (y - fit.top) / fit.scaleY,
+});
+
+export const fillViewport = (context: CanvasRenderingContext2D) => {
+  context.save();
+  context.resetTransform();
+  context.fillRect(0, 0, context.canvas.width, context.canvas.height);
+  context.restore();
+};
+
+/** Visible bounds in logical coordinates, including scenery outside the play area. */
+export const viewportBounds = (context: CanvasRenderingContext2D) => {
+  const { a, d, e, f } = context.getTransform();
   return {
-    scale,
-    offsetX: (boxWidth - logicalWidth * scale) / 2,
-    offsetY: (boxHeight - logicalHeight * scale) / 2,
+    left: -e / a,
+    top: -f / d,
+    right: (context.canvas.width - e) / a,
+    bottom: (context.canvas.height - f) / d,
   };
 };
-
-/** A client point → stage coordinates, for a canvas shown at `fit` inside `bounds`. */
-export const toStagePoint = (
-  clientX: number,
-  clientY: number,
-  bounds: { left: number; top: number; width: number; height: number },
-  logicalWidth: number,
-  logicalHeight: number,
-  fit: StageFit,
-): Point => {
-  if (fit === 'width') {
-    return {
-      x: ((clientX - bounds.left) / bounds.width) * logicalWidth,
-      y: ((clientY - bounds.top) / bounds.height) * logicalHeight,
-    };
-  }
-  const box = containFit(
-    bounds.width,
-    bounds.height,
-    logicalWidth,
-    logicalHeight,
-  );
-  return {
-    x: (clientX - bounds.left - box.offsetX) / box.scale,
-    y: (clientY - bounds.top - box.offsetY) / box.scale,
-  };
-};
-
-/**
- * Ad networks draw their own close / skip controls in the top-right corner of the screen. Keep
- * this square of the stage free of anything the player has to see or tap.
- */
-export const TOP_RIGHT_SAFE_SIZE = 72;

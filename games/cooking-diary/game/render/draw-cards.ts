@@ -3,6 +3,7 @@ import {
   roundRectPath,
 } from '../../../../runtime/canvas-text';
 import { clamp01, easeOutBack } from '../../../../runtime/easing';
+import { fillViewport } from '../../../../runtime/stage-fit';
 import { drawTapHint } from '../../../../runtime/tutorial-hand';
 
 import { STAGE } from '../config';
@@ -236,7 +237,7 @@ export const drawEndCard = (
   if (state.phase !== 'won' && state.phase !== 'lost') return;
   const isWon = state.phase === 'won';
   context.fillStyle = 'rgba(60, 42, 18, 0.55)';
-  context.fillRect(0, 0, STAGE.width, STAGE.height);
+  fillViewport(context);
   drawPaperCard(context, art.paper);
   drawRibbon(
     context,
@@ -268,7 +269,7 @@ export const drawStartCard = (
 ) => {
   if (state.phase !== 'ready') return;
   context.fillStyle = 'rgba(60, 42, 18, 0.45)';
-  context.fillRect(0, 0, STAGE.width, STAGE.height);
+  fillViewport(context);
   drawPaperCard(context, art.paper);
   drawRibbon(context, art.ribbonWon, copy.title);
   context.font = `${FONT_WEIGHT} 26px ${FONT_FAMILY}`;

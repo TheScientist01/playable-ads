@@ -40,7 +40,7 @@ const createLayer = (pixelRatio: number) => {
   layer.width = Math.round(STAGE.width * pixelRatio);
   layer.height = Math.round(STAGE.height * pixelRatio);
   const context = layer.getContext('2d');
-  context?.scale(pixelRatio, pixelRatio);
+  context?.scale(layer.width / STAGE.width, layer.height / STAGE.height);
   return { layer, context };
 };
 
@@ -435,10 +435,11 @@ export const createSceneLayers = (
         height,
       );
     };
+    slice(wall.context, 0, STAGE.height);
     if (backdrop) drawWallLayer(wall.context, backdrop);
-    else slice(wall.context, 0, COUNTER.top + 1);
     slice(kitchen.context, COUNTER.top, KITCHEN.island.top + 1);
-    slice(island.context, KITCHEN.island.top, STAGE.height);
+    // Only this lip masks the chef. Leave the lower planks to the full-bleed painting.
+    slice(island.context, KITCHEN.island.top, KITCHEN.island.front);
   } else {
     drawWallLayer(wall.context, backdrop);
     drawDiningCounter(kitchen.context);
@@ -446,6 +447,8 @@ export const createSceneLayers = (
     drawBackCounter(kitchen.context);
     drawFloor(kitchen.context);
     drawIsland(island.context);
+    wall.context.drawImage(kitchen.layer, 0, 0, STAGE.width, STAGE.height);
+    wall.context.drawImage(island.layer, 0, 0, STAGE.width, STAGE.height);
   }
   return { wall: wall.layer, kitchen: kitchen.layer, island: island.layer };
 };

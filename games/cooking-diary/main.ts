@@ -150,8 +150,8 @@ const boot = async () => {
         fairy: images.fairy,
       },
     },
-    stage: STAGE,
-    background: '#e78870',
+    stage: { ...STAGE, trimBottom: 40 },
+    mutePosition: { x: 504, y: 62 },
     storeLinks: {
       appStore: 'https://apps.apple.com/app/id1214763610',
       googlePlay:

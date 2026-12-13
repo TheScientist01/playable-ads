@@ -3,6 +3,7 @@ import {
   roundRectPath,
 } from '../../../../runtime/canvas-text';
 import { clamp01, easeOutBack } from '../../../../runtime/easing';
+import { fillViewport } from '../../../../runtime/stage-fit';
 import { drawTapHint } from '../../../../runtime/tutorial-hand';
 
 import { ROOM, STAGE } from '../config';
@@ -52,22 +53,22 @@ let snapshot: HTMLCanvasElement | null = null;
  */
 const takeSnapshot = (context: CanvasRenderingContext2D, state: GameState) => {
   if (typeof document === 'undefined') return null;
-  const ratio = context.getTransform().a || 1;
+  const { a, d, e, f } = context.getTransform();
   const key = `${state.options.seed}:${state.placed.length}:${state.wallpaper}`;
   if (snapshot?.dataset.key === key) return snapshot;
   const width = ROOM.right - ROOM.left;
   const height = ROOM.bottom - ROOM.top;
   const copy = document.createElement('canvas');
-  copy.width = Math.round(width * ratio);
-  copy.height = Math.round(height * ratio);
+  copy.width = Math.round(width * a);
+  copy.height = Math.round(height * d);
   copy
     .getContext('2d')
     ?.drawImage(
       context.canvas,
-      ROOM.left * ratio,
-      ROOM.top * ratio,
-      width * ratio,
-      height * ratio,
+      ROOM.left * a + e,
+      ROOM.top * d + f,
+      width * a,
+      height * d,
       0,
       0,
       copy.width,
@@ -169,7 +170,7 @@ export const drawEndCard = (
   if (state.phase !== 'done') return;
   const photo = takeSnapshot(context, state);
   context.fillStyle = 'rgba(31, 31, 39, 0.55)';
-  context.fillRect(0, 0, STAGE.width, STAGE.height);
+  fillViewport(context);
 
   drawLogo(context, art.logo, 40);
   drawTitle(context, copy.done, 164);
@@ -242,7 +243,7 @@ export const drawStartCard = (
 ) => {
   if (state.phase !== 'ready') return;
   context.fillStyle = 'rgba(31, 31, 39, 0.45)';
-  context.fillRect(0, 0, STAGE.width, STAGE.height);
+  fillViewport(context);
   drawLogo(context, art.logo, 150);
   drawTitle(context, copy.title, 320);
   context.font = `700 22px ${FONT_FAMILY}`;

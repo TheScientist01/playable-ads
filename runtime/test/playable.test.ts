@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { createRedirectGate } from '../redirect-gate';
-import { containFit, toStagePoint } from '../stage-fit';
+import { fitStage, toStagePoint } from '../stage-fit';
 import { detectPlatform, storeUrlFor } from '../store';
 
 const LINKS = {
@@ -66,19 +66,39 @@ describe('redirect gate', () => {
 });
 
 describe('stage fit', () => {
-  it('letterboxes a tall stage in a landscape box and maps taps back to the stage', () => {
-    const box = containFit(1000, 500, 540, 960);
-    expect(box.scale).toBeCloseTo(500 / 960);
-    expect(box.offsetY).toBeCloseTo(0);
-    const center = toStagePoint(
-      500,
-      250,
-      { left: 0, top: 0, width: 1000, height: 500 },
-      540,
-      960,
-      'contain',
-    );
+  const stage = { width: 540, height: 960 };
+  const none = { top: 0, right: 0, bottom: 0, left: 0 };
+
+  it('centers the game between the notch and home indicator without narrowing it', () => {
+    const fit = fitStage({ width: 402, height: 874 }, stage, {
+      ...none, top: 59, bottom: 34,
+    });
+    expect(fit.left).toBeCloseTo(0);
+    expect(fit.scaleX * stage.width).toBeCloseTo(402);
+    expect(fit.top).toBeGreaterThanOrEqual(59);
+    expect(fit.top + stage.height * fit.scaleY).toBeLessThanOrEqual(840);
+    const center = toStagePoint(201, 449.5, fit);
     expect(center.x).toBeCloseTo(270);
     expect(center.y).toBeCloseTo(480);
+  });
+
+  it('keeps the short-screen battle controls visible and maps touches after resizing', () => {
+    const arena = { width: 540, height: 1140, trimTop: 84, trimBottom: 24 };
+    const fit = fitStage({ width: 375, height: 667 }, arena, none);
+    expect(fit.left).toBeCloseTo(0);
+    expect(fit.top + 94 * fit.scaleY).toBeGreaterThan(0);
+    expect(fit.top + 1102 * fit.scaleY).toBeLessThan(667);
+    const tap = toStagePoint(460 * fit.scaleX, fit.top + 1050 * fit.scaleY, fit);
+    expect(tap.x).toBeCloseTo(460);
+    expect(tap.y).toBeCloseTo(1050);
+  });
+
+  it('keeps the portrait play area inside landscape safe insets', () => {
+    const fit = fitStage({ width: 874, height: 402 }, stage, {
+      top: 0, left: 59, right: 59, bottom: 21,
+    });
+    expect(fit.left).toBeGreaterThan(59);
+    expect(fit.top).toBeCloseTo(0);
+    expect(toStagePoint(437, 381, fit).y).toBeCloseTo(960);
   });
 });

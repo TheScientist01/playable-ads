@@ -2,7 +2,7 @@ import { onAdViewableChange, whenAdReady } from '../mraid';
 import { createSeed } from '../random';
 import { createRedirectGate } from '../redirect-gate';
 import { createSoundBank, type SoundSprite } from '../sound';
-import { toStagePoint } from '../stage-fit';
+import { fitStage, toStagePoint, type Stage } from '../stage-fit';
 import { openStore, type StoreLinks } from '../store';
 
 import type { GamePointerPhase } from '../types';
@@ -19,9 +19,8 @@ export type MountPlayableOptions<State, RenderInput> = {
   engine: MiniGameEngine<State, RenderInput>;
   createState: (seed: number) => State;
   renderInput: RenderInput;
-  stage: { width: number; height: number };
-  /** Fills the letterbox around the stage on screens of another aspect ratio. */
-  background: string;
+  stage: Stage;
+  mutePosition: { x: number; y: number };
   soundSprite?: SoundSprite;
   storeLinks: StoreLinks;
   /** Taps after which any tap opens the store mid-round; 0 = only after the round. */
@@ -35,13 +34,15 @@ const MAX_FRAME_SECONDS = 0.05;
 
 const CSS = `
 html,body{margin:0;height:100%;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}
-.mg-root{position:fixed;inset:0}
-.mg-canvas{display:block;width:100%;height:100%;object-fit:contain;touch-action:none}
-.mg-button{position:absolute;bottom:12px;width:44px;height:44px;border-radius:50%;border:2px solid #1f1f27;background:rgba(255,255,255,.92);color:#1f1f27;display:flex;align-items:center;justify-content:center;padding:0;box-shadow:0 2px 0 #1f1f27}
+.mg-root{position:fixed;inset:0;height:100dvh;box-sizing:border-box;
+  padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+.mg-canvas{position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:none}
+.mg-button{position:absolute;bottom:calc(10px + env(safe-area-inset-bottom,0px));width:44px;height:44px;border-radius:50%;border:2px solid #1f1f27;background:rgba(255,255,255,.92);color:#1f1f27;display:flex;align-items:center;justify-content:center;padding:0;box-shadow:0 2px 0 #1f1f27}
 .mg-button svg{width:22px;height:22px}
 .mg-button[hidden]{display:none}
-.mg-mute{left:12px}
-.mg-replay{left:64px}
+.mg-mute{bottom:auto;transform:translate(-50%,-50%);border:0;box-shadow:none;background:none}
+.mg-mute svg{padding:5px;border-radius:50%;border:2px solid #1f1f27;background:rgba(255,255,255,.92);box-shadow:0 2px 0 #1f1f27;width:min(20px,4.5vw);height:min(20px,4.5vw)}
+.mg-replay{right:calc(10px + env(safe-area-inset-right,0px))}
 `;
 
 const SPEAKER = '<path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/>';
@@ -70,7 +71,6 @@ export const mountPlayable = <State, RenderInput>(
 
   const root = options.root;
   root.className = 'mg-root';
-  root.style.background = options.background;
   const canvas = document.createElement('canvas');
   canvas.className = 'mg-canvas';
   root.appendChild(canvas);
@@ -115,12 +115,35 @@ export const mountPlayable = <State, RenderInput>(
   root.appendChild(replayButton);
 
   const resize = () => {
+    const bounds = canvas.getBoundingClientRect();
+    const style = getComputedStyle(root);
     const ratio = Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO);
-    canvas.width = Math.round(stage.width * ratio);
-    canvas.height = Math.round(stage.height * ratio);
+    const width = Math.max(1, Math.round(bounds.width * ratio));
+    const height = Math.max(1, Math.round(bounds.height * ratio));
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
+    const fit = fitStage(bounds, stage, {
+      top: parseFloat(style.paddingTop),
+      right: parseFloat(style.paddingRight),
+      bottom: parseFloat(style.paddingBottom),
+      left: parseFloat(style.paddingLeft),
+    });
+    const { x, y } = options.mutePosition;
+    muteButton.style.left = `${fit.left + x * fit.scaleX}px`;
+    muteButton.style.top = `${fit.top + y * fit.scaleY}px`;
+    return {
+      ...fit,
+      pixelX: width / Math.max(1, bounds.width),
+      pixelY: height / Math.max(1, bounds.height),
+    };
   };
-  resize();
-  window.addEventListener('resize', resize);
+  let fit = resize();
+  let needsResize = false;
+  const requestResize = () => {
+    needsResize = true;
+  };
+  new ResizeObserver(requestResize).observe(root);
+  window.addEventListener('resize', requestResize);
 
   const begin = () => {
     state = options.createState(createSeed());
@@ -137,10 +160,20 @@ export const mountPlayable = <State, RenderInput>(
         ? 0
         : Math.min((now - previousTime) / MS_PER_SECOND, MAX_FRAME_SECONDS);
     previousTime = now;
+    if (needsResize) {
+      fit = resize();
+      needsResize = false;
+    }
     const context = canvas.getContext('2d');
     if (context) {
-      const ratio = canvas.width / stage.width;
-      context.setTransform(ratio, 0, 0, ratio, 0, 0);
+      context.setTransform(
+        fit.scaleX * fit.pixelX,
+        0,
+        0,
+        fit.scaleY * fit.pixelY,
+        fit.left * fit.pixelX,
+        fit.top * fit.pixelY,
+      );
       engine.step(state, deltaSeconds);
       renderer(context, state, options.renderInput);
       engine.drainCues?.(state).forEach((cue) => sound.play(cue));
@@ -155,13 +188,11 @@ export const mountPlayable = <State, RenderInput>(
   };
 
   const emit = (event: PointerEvent, phase: GamePointerPhase) => {
+    const bounds = canvas.getBoundingClientRect();
     const point = toStagePoint(
-      event.clientX,
-      event.clientY,
-      canvas.getBoundingClientRect(),
-      stage.width,
-      stage.height,
-      'contain',
+      event.clientX - bounds.left,
+      event.clientY - bounds.top,
+      fit,
     );
     engine.handlePointer(state, { phase, ...point });
   };

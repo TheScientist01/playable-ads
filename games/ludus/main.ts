@@ -147,8 +147,8 @@ const boot = async () => {
         ],
       },
     },
-    stage: STAGE,
-    background: '#2d4a1e',
+    stage: { ...STAGE, trimTop: 84, trimBottom: 24 },
+    mutePosition: { x: 55, y: 1066 },
     soundSprite: MATCH_SOUNDS,
     storeLinks: {
       appStore: 'https://apps.apple.com/app/id6446642912',

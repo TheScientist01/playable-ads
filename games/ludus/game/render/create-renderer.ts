@@ -1,3 +1,5 @@
+import { drawScenery } from '../../../../runtime/scenery';
+
 import { STAGE, TIMING } from '../config';
 import { canMerge } from '../prep';
 import { currentHint, type HintKind } from '../tutorial';
@@ -128,8 +130,7 @@ export const createRenderer = () => {
     const pixelRatio = context.getTransform().a || 1;
     const isBattle = !PREP_PHASES.has(state.phase);
     const layer = ensureBackdrop(input, pixelRatio);
-    context.clearRect(0, 0, STAGE.width, STAGE.height);
-
+    if (layer) drawScenery(context, layer, STAGE, 50, 245);
     context.save();
     if (state.screenShake > 0) {
       context.translate(
@@ -138,8 +139,8 @@ export const createRenderer = () => {
           state.screenShake *
           SHAKE_PX,
       );
+      if (layer) context.drawImage(layer, 0, 0, STAGE.width, STAGE.height);
     }
-    if (layer) context.drawImage(layer, 0, 0, STAGE.width, STAGE.height);
     if (!isBattle) {
       drawDragHighlights(context, state);
       drawRocks(context, state, input.pieces.crystal);

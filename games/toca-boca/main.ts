@@ -116,7 +116,7 @@ const boot = async () => {
       cardArt: { logo: images.logo, friend: images.bunny },
     },
     stage: STAGE,
-    background: '#bcdcff',
+    mutePosition: { x: 489, y: 50 },
     storeLinks: {
       appStore: 'https://apps.apple.com/app/id1208138685',
       googlePlay:
