@@ -79,7 +79,6 @@ export const COLORS = {
   bladeEdge: '#3a4a66',
   hiltRed: '#e8433a',
   hiltBlue: '#3f7bff',
-  hand: '#ffffff',
   hintRibbon: 'rgba(20, 12, 40, 0.68)',
   fightLight: '#fff4b0',
   fightDark: '#ffb21f',

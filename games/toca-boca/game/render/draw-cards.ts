@@ -39,11 +39,6 @@ const PILL = { x: 110, y: 830, width: 320, height: 70 } as const;
 const LOGO_SIZE = 96;
 const POP_SECONDS = 0.5;
 const TILT = -0.05;
-const HAND_STYLE = {
-  fill: COLORS.white,
-  outline: COLORS.ink,
-  ripple: COLORS.white,
-};
 
 let snapshot: HTMLCanvasElement | null = null;
 
@@ -121,7 +116,7 @@ const drawPill = (
   context.fillStyle = textColor;
   context.fillText(label, 0, 1, PILL.width - 40);
   context.restore();
-  drawTapHint(context, { x: centerX + 110, y: centerY + 8 }, clock, HAND_STYLE);
+  drawTapHint(context, { x: centerX + 110, y: centerY + 8 }, clock, 'button');
 };
 
 const drawLogo = (

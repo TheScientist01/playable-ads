@@ -9,7 +9,6 @@ import { drawTapHint } from '../../../../runtime/tutorial-hand';
 import { HUD, STAGE } from '../config';
 import { drawHeart, type MatchIcons } from './match-icons';
 import { COLORS, FONT_FAMILY, OUTLINE } from './theme';
-import { BUTTON_POINTER, POINTER } from './tutorial-pointer';
 
 import type { GameState, Side } from '../types';
 
@@ -267,7 +266,7 @@ const drawGreenButton = (
     context,
     { x: centerX + 65, y: centerY - 6 },
     clock,
-    BUTTON_POINTER,
+    'button',
   );
 };
 
@@ -425,6 +424,5 @@ export const drawStartCard = (
     context,
     { x: STAGE.width / 2 + 40, y: 760 },
     state.clock,
-    POINTER,
   );
 };

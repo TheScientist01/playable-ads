@@ -42,11 +42,6 @@ const STAR_POP_SECONDS = 0.35;
 const STAR_DELAY_SECONDS = 0.25;
 const MAX_STARS = 3;
 const COMBO_FOR_THIRD_STAR = 4;
-const HAND_STYLE = {
-  fill: COLORS.white,
-  outline: COLORS.ink,
-  ripple: COLORS.white,
-};
 
 const drawPaperCard = (
   context: CanvasRenderingContext2D,
@@ -155,7 +150,7 @@ const drawPlate = (
     maxWidth: PLATE.width - 40,
   });
   context.restore();
-  drawTapHint(context, { x: centerX + 70, y: centerY + 6 }, clock, HAND_STYLE);
+  drawTapHint(context, { x: centerX + 70, y: centerY + 6 }, clock, 'button');
 };
 
 const progressOf = (state: GameState) =>

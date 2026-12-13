@@ -20,12 +20,6 @@ const FLOAT_SIZE = 40;
 const FLOAT_RISE = 420;
 const POOF_PUFFS = 6;
 
-const HAND_STYLE = {
-  fill: COLORS.white,
-  outline: COLORS.ink,
-  ripple: COLORS.white,
-};
-
 const HINT_STYLE = {
   fontFamily: FONT_FAMILY,
   size: 24,
@@ -137,8 +131,8 @@ export const drawHint = (
     HINT_STYLE,
   );
   if (hint.gesture === 'tap') {
-    drawTapHint(context, hint.at, state.clock, HAND_STYLE);
+    drawTapHint(context, hint.at, state.clock);
     return;
   }
-  drawDragHint(context, hint.from, hint.to, state.clock, HAND_STYLE);
+  drawDragHint(context, hint.from, hint.to, state.clock);
 };

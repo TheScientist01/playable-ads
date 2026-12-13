@@ -20,7 +20,6 @@ import { HEROES, SKILLS } from '../heroes';
 import { boardMiddle, coinCounterCenter } from '../layout';
 import { drawCoin } from './draw-controls';
 import { COLORS, FONT_FAMILY, OUTLINE } from './theme';
-import { BUTTON_POINTER, POINTER } from './tutorial-pointer';
 
 import type { Hint, HintKind } from '../tutorial';
 import type { GameState } from '../types';
@@ -249,10 +248,10 @@ export const drawHint = (
       hint.kind === 'summon'
         ? { x: hint.at.x + 39, y: hint.at.y + 5 }
         : { x: hint.at.x - 21, y: hint.at.y - 39 };
-    drawTapHint(context, at, state.clock, BUTTON_POINTER);
+    drawTapHint(context, at, state.clock, 'button');
     return;
   }
   if (hint.gesture === 'drag') {
-    drawDragHint(context, hint.from, hint.to, state.clock, POINTER);
+    drawDragHint(context, hint.from, hint.to, state.clock);
   }
 };

@@ -37,12 +37,6 @@ const BANNER_TEXT = 58;
 const HINT_Y = COUNTER.top + COUNTER.height / 2;
 const COMBO_MIN = 2;
 
-const HAND_STYLE = {
-  fill: COLORS.white,
-  outline: COLORS.ink,
-  ripple: COLORS.white,
-};
-
 const HINT_STYLE = {
   fontFamily: FONT_FAMILY,
   size: 26,
@@ -210,5 +204,5 @@ export const drawHint = (
     { x: STAGE.width / 2, y: HINT_Y },
     HINT_STYLE,
   );
-  drawTapHint(context, hint.at, state.clock, HAND_STYLE);
+  drawTapHint(context, hint.at, state.clock);
 };
