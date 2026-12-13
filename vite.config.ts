@@ -1,0 +1,10 @@
+import { defineConfig } from 'vite';
+
+export default defineConfig({
+  appType: 'mpa',
+  build: {
+    rollupOptions: {
+      input: ['index.html', 'ludus.html', 'cooking-diary.html', 'toca-boca.html'],
+    },
+  },
+});
