@@ -20,7 +20,7 @@
   },
   "emulator": {
     "avd": "factory",
-    "image": "system-images;android-36;google_apis;arm64-v8a",
+    "image": "system-images;android-34;google_apis;arm64-v8a",
     "device": "pixel_7",
     "bootTimeoutSeconds": 240
   },

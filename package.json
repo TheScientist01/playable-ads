@@ -11,7 +11,8 @@
     "build": "tsc --noEmit && vite build && pnpm export:dominations",
     "export:dominations": "node scripts/export-playable.mjs dominations",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "factory": "node factory/cli.ts"
   },
   "devDependencies": {
     "@types/node": "24.19.5",

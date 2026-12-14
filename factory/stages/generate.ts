@@ -1,0 +1,137 @@
+import { existsSync } from 'node:fs';
+import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
+import type { ModelChoice } from '../config.ts';
+import { pickChoice, detectAvailability } from '../models/select.ts';
+import { REPO, type RunPaths } from '../run/paths.ts';
+import type { StageRunner } from '../run/pipeline.ts';
+import { readManifest, writeManifest, type RunState } from '../run/state.ts';
+import { exec as defaultExec, type Exec } from '../tools/exec.ts';
+import type { CatalogManifest } from './catalog/catalog-stage.ts';
+import type { UnderstandManifest } from './understand/understand-stage.ts';
+
+export type Provenance = { asset: string; from: 'extracted' | 'rebuilt' | 'generated'; source?: string };
+export type GenerateManifest = { slug: string; agent: string; costUsd?: number; minutes: number; assets: Provenance[] };
+
+/** The entry page every game in this repo has, titled for the new game. */
+export const entryHtml = (slug: string, title: string) => `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>${title.replace(/[<>&"]/g, '')} · Playable</title>
+  </head>
+  <body>
+    <div id="game"></div>
+    <script type="module" src="/games/${slug}/main.ts"></script>
+  </body>
+</html>
+`;
+
+/** Adds the game's page to Vite's inputs (once). */
+export const withViteInput = (config: string, slug: string) => {
+  const entry = `'${slug}.html'`;
+  if (config.includes(entry)) return config;
+  const match = /input:\s*\[([\s\S]*?)\n(\s*)\]/.exec(config);
+  if (!match) throw new Error('vite.config.ts has no rollupOptions.input list to add the game to.');
+  const indent = /\n(\s*)'/.exec(match[1])?.[1] ?? `${match[2]}  `;
+  const body = match[1].replace(/,?\s*$/, '');
+  return config.replace(match[0], `input: [${body},\n${indent}${entry},\n${match[2]}]`);
+};
+
+export const registerGame = async (slug: string, title: string, repo = REPO) => {
+  const html = join(repo, `${slug}.html`);
+  if (!existsSync(html)) await writeFile(html, entryHtml(slug, title));
+  const vite = join(repo, 'vite.config.ts');
+  await writeFile(vite, withViteInput(await readFile(vite, 'utf8'), slug));
+};
+
+export const generatePrompt = (run: RunState, paths: RunPaths, spec: string, catalogFile: string, frames: string[]) => `You are adding a new playable ad game to this repo: \`games/${run.slug}/\`, rebuilt from the real game ${run.package}.
+
+Read first, and follow its structure and conventions exactly: \`games/dominations/\` (main.ts, game/config.ts, game/session.ts,
+game/render/*, translations.ts, test/battle.test.ts) and \`runtime/\` (mountPlayable, stage fitting, effects, sound, store links, MRAID).
+\`README.md\` explains how a game behaves. Do not modify other games or the runtime.
+
+The gameplay spec to build, written from the real game's recording:
+
+---
+${spec}
+---
+
+Materials:
+- Catalog of assets extracted from the game: ${catalogFile} (JSON: assets with id, path, role, description, size; animations as lists of ids).
+- Frames of the chosen moment, in order, with times in their names: ${frames.slice(0, 80).join(', ')}
+- The full recording frames and play log are under ${paths.root}.
+
+Do this:
+1. Copy the assets you use into \`games/${run.slug}/assets/\`, converted to WebP (\`ffmpeg -i in.png -c:v libwebp -quality 85 out.webp\`), cropped and
+   packed into sprite sheets where that makes sense. Keep the exported single file under 5 MB.
+2. Where the catalog has nothing usable, crop the element from the clearest frame (that is a "rebuilt" asset).
+3. Write the game: \`games/${run.slug}/main.ts\` with mountPlayable (landscape or portrait as the real game is), the session logic, renderers,
+   translations (every visible string), sounds if the catalog has them, the tutorial hand, the win, and the end card with the store button.
+   \`${run.slug}.html\` and the Vite input are already registered.
+4. Write \`games/${run.slug}/test/*.test.ts\` covering the core loop, the win and the end card, like the DomiNations tests.
+5. Make these pass, fixing until they do: \`npx tsc --noEmit -p .\` and \`npx vitest run games/${run.slug}\`, then
+   \`node scripts/export-playable.mjs ${run.slug}\`.
+6. Write \`${paths.stage('generate', 'assets.json')}\`: a JSON array of {"asset": "games/${run.slug}/assets/<file>", "from": "extracted" | "rebuilt" | "generated",
+   "source": "<catalog id(s) or frame file>"} for every asset file.
+
+Match the real game's look as closely as the frames allow: layout, colours, fonts, timing and effects. It must show real gameplay.`;
+
+const ALLOWED_TOOLS = [
+  'Read',
+  'Write',
+  'Edit',
+  'Glob',
+  'Grep',
+  'Bash(npx tsc:*)',
+  'Bash(npx vitest:*)',
+  'Bash(node scripts/export-playable.mjs:*)',
+  'Bash(ffmpeg:*)',
+  'Bash(ffprobe:*)',
+  'Bash(cp:*)',
+  'Bash(mkdir:*)',
+  'Bash(ls:*)',
+  'Bash(mv:*)',
+];
+
+/** Runs the code agent in the repo. Claude Code is the only agent backend wired so far. */
+export const runCodeAgent = async (choice: ModelChoice, prompt: string, addDir: string, run: Exec = defaultExec) => {
+  if (choice.backend !== 'claude-cli') throw new Error(`The code role needs the claude-cli backend (configured: ${choice.backend}).`);
+  const args = ['-p', '--output-format', 'json', '--model', choice.model, '--permission-mode', 'acceptEdits', '--add-dir', addDir, '--allowedTools', ...ALLOWED_TOOLS];
+  const result = await run('claude', args, { input: prompt, cwd: REPO, timeoutMs: 3 * 60 * 60_000 });
+  const text = result.stdout.toString('utf8').trim();
+  let parsed: { is_error?: boolean; result?: string; total_cost_usd?: number } = {};
+  try {
+    parsed = JSON.parse(text.split('\n').at(-1) ?? '{}');
+  } catch {
+    // keep the raw output in the error below
+  }
+  if (result.code !== 0 || parsed.is_error) throw new Error(`The code agent failed (${result.code}): ${(parsed.result ?? result.stderr ?? text).slice(-800)}`);
+  return { summary: parsed.result ?? '', costUsd: parsed.total_cost_usd };
+};
+
+export const generateStage: StageRunner = async ({ run, paths, config, env, log }) => {
+  const understood = await readManifest<UnderstandManifest>(paths, 'understand');
+  const catalog = await readManifest<CatalogManifest>(paths, 'catalog');
+  const choice = pickChoice('code', config.models.code, await detectAvailability(env));
+  await registerGame(run.slug, understood.moment.title);
+  const prompt = generatePrompt(run, paths, await readFile(understood.specFile, 'utf8'), catalog.file, understood.frames.map((frame) => frame.file));
+  await writeFile(paths.stage('generate', 'prompt.md'), prompt);
+  log(`  the code agent (${choice.backend}:${choice.model}) is building games/${run.slug}/; this takes a while`);
+  const started = Date.now();
+  const result = await runCodeAgent(choice, prompt, paths.root);
+  await writeFile(paths.stage('generate', 'agent-summary.md'), result.summary);
+  if (!existsSync(join(REPO, 'games', run.slug, 'main.ts'))) throw new Error(`The code agent finished without writing games/${run.slug}/main.ts.`);
+  const assetsFile = paths.stage('generate', 'assets.json');
+  const assets = existsSync(assetsFile) ? (JSON.parse(await readFile(assetsFile, 'utf8')) as Provenance[]) : [];
+  await writeManifest(paths, 'generate', {
+    slug: run.slug,
+    agent: `${choice.backend}:${choice.model}`,
+    costUsd: result.costUsd,
+    minutes: Math.round((Date.now() - started) / 60_000),
+    assets,
+  } satisfies GenerateManifest);
+  return { status: 'done', note: `games/${run.slug}/ written` };
+};

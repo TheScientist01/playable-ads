@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import type { FactoryConfig } from '../config.ts';
+import type { Model } from '../models/model.ts';
+import type { Tools } from '../tools/sdk.ts';
 import { parseEnv } from '../config.ts';
 import { STAGES, type Stage } from '../run/paths.ts';
 import { completeByHand, runPipeline, type Runners, type StageRunner } from '../run/pipeline.ts';
@@ -14,7 +16,7 @@ const base = () => mkdtemp(join(tmpdir(), 'factory-'));
 const done: StageRunner = async () => ({ status: 'done' });
 const runnersFrom = (make: (stage: Stage) => StageRunner) => Object.fromEntries(STAGES.map((stage) => [stage, make(stage)])) as Runners;
 const allDone = () => runnersFrom(() => done);
-const context = { config: {} as FactoryConfig, env: {}, log: () => {} };
+const context = { config: {} as FactoryConfig, env: {}, tools: {} as Tools, models: () => ({}) as Model, log: () => {} };
 
 describe('run state', () => {
   it('names the game after the meaningful part of its package', () => {

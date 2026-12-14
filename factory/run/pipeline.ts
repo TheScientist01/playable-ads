@@ -1,4 +1,6 @@
 import type { Env, FactoryConfig } from '../config.ts';
+import type { ModelPicker } from '../models/select.ts';
+import type { Tools } from '../tools/sdk.ts';
 import type { RunPaths, Stage } from './paths.ts';
 import { loadRun, nextStage, saveRun, setStage, type RunState } from './state.ts';
 
@@ -7,6 +9,9 @@ export type StageContext = {
   paths: RunPaths;
   config: FactoryConfig;
   env: Env;
+  tools: Tools;
+  /** The model for a role, from the config and what is available on this machine. */
+  models: ModelPicker;
   log: (message: string) => void;
   /** Persists `run` mid-stage, e.g. after a checkpoint answer is recorded. */
   save: () => Promise<void>;
@@ -21,7 +26,7 @@ export type PipelineOutcome = { run: RunState; stoppedAt: Stage | null; reason: 
 export const runPipeline = async (
   paths: RunPaths,
   runners: Runners,
-  base: Pick<StageContext, 'config' | 'env' | 'log'>,
+  base: Pick<StageContext, 'config' | 'env' | 'tools' | 'models' | 'log'>,
   now = () => new Date(),
 ): Promise<PipelineOutcome> => {
   const run = await loadRun(paths);
