@@ -137,6 +137,7 @@ const boot = async () => {
     stage: { ...STAGE, trimBottom: 40, alignX: 1, alignY: 0 },
     mutePosition: { x: 934, y: 224 },
     requireLandscape: true,
+    backdrop: '#3d5420',
     soundSprite: BATTLE_SOUNDS,
     isStoreTarget,
     storeLinks: {

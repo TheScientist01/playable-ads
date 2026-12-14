@@ -57,3 +57,22 @@ export const viewportBounds = (context: CanvasRenderingContext2D) => {
     bottom: (context.canvas.height - f) / d,
   };
 };
+
+const safeInsets = new WeakMap<HTMLCanvasElement, Insets>();
+
+/** Notches and system bars over a canvas, in canvas pixels; set by whoever sizes the canvas. */
+export const recordSafeInsets = (canvas: HTMLCanvasElement, insets: Insets) => safeInsets.set(canvas, insets);
+
+/** The visible bounds minus notches and system bars: where controls stay reachable and readable. */
+export const safeBounds = (context: CanvasRenderingContext2D) => {
+  const view = viewportBounds(context);
+  const inset = safeInsets.get(context.canvas);
+  if (!inset) return view;
+  const { a, d } = context.getTransform();
+  return {
+    left: view.left + inset.left / a,
+    top: view.top + inset.top / d,
+    right: view.right - inset.right / a,
+    bottom: view.bottom - inset.bottom / d,
+  };
+};

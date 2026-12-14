@@ -2,7 +2,7 @@ import { onAdViewableChange, requestLandscape, whenAdReady } from '../mraid';
 import { createSeed } from '../random';
 import { createRedirectGate } from '../redirect-gate';
 import { createSoundBank, type SoundSprite } from '../sound';
-import { fitStage, toStagePoint, type Stage } from '../stage-fit';
+import { fitStage, recordSafeInsets, toStagePoint, type Stage } from '../stage-fit';
 import { openStore, type StoreLinks } from '../store';
 
 import type { GamePointerPhase, Point } from '../types';
@@ -32,6 +32,11 @@ export type MountPlayableOptions<State, RenderInput> = {
   labels: PlayableLabels;
   /** Landscape-only games pause behind a "rotate your phone" card on portrait touch screens. */
   requireLandscape?: boolean;
+  /**
+   * Page colour behind the canvas. Some browsers (Safari in landscape) keep the notch side out of
+   * reach of the page and paint it with this, so it should match the game's scenery edge.
+   */
+  backdrop?: string;
 };
 
 const MAX_PIXEL_RATIO = 2;
@@ -82,6 +87,10 @@ export const mountPlayable = <State, RenderInput>(
   const style = document.createElement('style');
   style.textContent = CSS;
   document.head.appendChild(style);
+  if (options.backdrop) {
+    document.documentElement.style.background = options.backdrop;
+    document.body.style.background = options.backdrop;
+  }
 
   const root = options.root;
   root.className = 'mg-root';
@@ -149,20 +158,25 @@ export const mountPlayable = <State, RenderInput>(
     const height = Math.max(1, Math.round(bounds.height * ratio));
     if (canvas.width !== width) canvas.width = width;
     if (canvas.height !== height) canvas.height = height;
-    const fit = fitStage(bounds, stage, {
+    const safe = {
       top: parseFloat(style.paddingTop),
       right: parseFloat(style.paddingRight),
       bottom: parseFloat(style.paddingBottom),
       left: parseFloat(style.paddingLeft),
+    };
+    const fit = fitStage(bounds, stage, safe);
+    const pixelX = width / Math.max(1, bounds.width);
+    const pixelY = height / Math.max(1, bounds.height);
+    recordSafeInsets(canvas, {
+      top: safe.top * pixelY,
+      right: safe.right * pixelX,
+      bottom: safe.bottom * pixelY,
+      left: safe.left * pixelX,
     });
     const { x, y } = options.mutePosition;
     muteButton.style.left = `${fit.left + x * fit.scaleX}px`;
     muteButton.style.top = `${fit.top + y * fit.scaleY}px`;
-    return {
-      ...fit,
-      pixelX: width / Math.max(1, bounds.width),
-      pixelY: height / Math.max(1, bounds.height),
-    };
+    return { ...fit, pixelX, pixelY };
   };
   let fit = resize();
   let needsResize = false;

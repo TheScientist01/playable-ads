@@ -163,6 +163,8 @@ export type Battle = EffectsLayer & {
   nextId: number;
   /** The visible stage area, written by the renderer so the tray can sit on the screen's edge. */
   view: View;
+  /** The visible area clear of notches and system bars, where the HUD and tray go. */
+  safe: View;
 };
 
 const CUE_GAP: Partial<Record<SoundCue, number>> = { hit: 0.11, whoosh: 0.09, coin: 0.12, boom: 0.15 };
@@ -182,7 +184,8 @@ const DEBRIS_GRAVITY = 560;
 const DEBRIS_COLORS = ['#5b3a24', '#7a4a2a', '#8d8a82', '#a9a397', '#b4532f', '#c4672f', '#3b2a1f'];
 const BLAST_SIZE: Record<TargetKind, number> = { tower: 44, house: 34, market: 42, farm: 36, center: 70 };
 /** The left HUD column follows the screen's left edge, not the stage's. */
-export const hudLeft = (s: Battle) => Math.max(s.view.left, -240) + 12;
+export const hudLeft = (s: Battle) => Math.max(s.safe.left, -240) + 12;
+export const hudRight = (s: Battle) => Math.min(s.safe.right, STAGE.width) - 12;
 /** The game's top-left counters sit side by side: gold, then food. */
 export const lootIcon = (s: Battle, kind: 'gold' | 'food'): Point => ({ x: hudLeft(s) + (kind === 'gold' ? 14 : 134), y: 18 });
 
@@ -288,6 +291,7 @@ export const createBattle = (seed: number): Battle => {
     particles: [],
     floaters: [],
     view: { left: 0, top: 0, right: STAGE.width, bottom: STAGE.height },
+    safe: { left: 0, top: 0, right: STAGE.width, bottom: STAGE.height },
   };
 };
 
@@ -348,7 +352,7 @@ export const isOutside = (p: Point) => !insidePolygon(p, BASE);
 export const inWoods = (p: Point) => FORESTS.some((forest) => insidePolygon(p, forest));
 
 /** The tray hugs the bottom of the screen; very tall screens keep it near the meadow. */
-export const trayTop = (s: Battle) => Math.min(s.view.bottom, STAGE.height + 120) - TRAY_HEIGHT;
+export const trayTop = (s: Battle) => Math.min(s.safe.bottom, STAGE.height + 120) - TRAY_HEIGHT;
 
 export const CARD = { width: 64, height: 79, gap: 11 };
 

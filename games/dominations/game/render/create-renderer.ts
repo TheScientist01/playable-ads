@@ -1,5 +1,5 @@
 import { drawFloaters, drawParticles } from '../../../../runtime/effects';
-import { viewportBounds } from '../../../../runtime/stage-fit';
+import { safeBounds, viewportBounds } from '../../../../runtime/stage-fit';
 import { finished, type Battle } from '../session';
 
 import { INK, SERIF, type RenderInput } from './art';
@@ -26,6 +26,7 @@ const FLOATERS = { fontFamily: SERIF, stroke: INK, strokeWidth: 5, rise: 46 };
 
 export const createRenderer = () => (c: CanvasRenderingContext2D, s: Battle, input: RenderInput) => {
   s.view = viewportBounds(c);
+  s.safe = safeBounds(c);
   const { art } = input;
   c.save();
   if (s.shake > 0) {

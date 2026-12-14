@@ -251,10 +251,10 @@ export const drawResult = (c: CanvasRenderingContext2D, s: Battle, input: Render
   text(c, won ? copy.victory : copy.defeat, 0, 0, { size: 42, italic: true, align: 'center', fill: titleFill(c, won), stroke: 0.12 });
   c.restore();
 
-  const left = Math.max(v.left, -240) + 40;
+  const left = Math.max(s.safe.left, -240) + 40;
   text(c, copy.damageDone, left, 24, { size: 14, italic: true, fill: LABEL_GOLD });
   text(c, `${destruction(s)}%`, left, 47, { size: 22, fill: '#ffd95a' });
-  const right = Math.min(v.right, STAGE.width + 240) - 40;
+  const right = Math.min(s.safe.right, STAGE.width + 240) - 40;
   const earned = s.badges.filter((b) => b !== null).length;
   text(c, copy.medals, right, 24, { size: 14, italic: true, align: 'right', fill: LABEL_GOLD });
   drawIcon(c, art.victoryIcons, VICTORY_ICON.medal, right - 12, 50, 30);

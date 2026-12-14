@@ -10,6 +10,7 @@ import {
   endButton,
   hasTroops,
   hintPoint,
+  hudRight,
   lootIcon,
   showHint,
   traySlot,
@@ -129,11 +130,9 @@ const drawShield = (c: CanvasRenderingContext2D, x: number, y: number) => {
   c.restore();
 };
 
-const ENEMY_X = STAGE.width - 12;
-
 /** Top right, as in the game: the defender's name and level, nation and alliance, then the loot and medals at stake. */
 const drawEnemy = (c: CanvasRenderingContext2D, s: Battle, { art, copy }: RenderInput) => {
-  const right = ENEMY_X;
+  const right = hudRight(s);
   const nameRight = right - 34;
   drawLevelStar(c, right - 15, 21);
   text(c, ENEMY.name, nameRight, 16, { size: 18, align: 'right' });
@@ -240,7 +239,7 @@ const drawCard = (c: CanvasRenderingContext2D, s: Battle, kind: UnitKind, image:
 
 /** The tray runs along the bottom from the left: the troop cards, then empty slots out to the edge. */
 const drawTray = (c: CanvasRenderingContext2D, s: Battle, { art }: RenderInput) => {
-  const edge = Math.min(s.view.right, STAGE.width + 240) - 8;
+  const edge = Math.min(s.safe.right, STAGE.width + 240) - 8;
   for (let index = UNIT_KINDS.length; ; index++) {
     const r = traySlot(s, index);
     if (r.x + r.w > edge) break;
@@ -385,7 +384,7 @@ const drawMedals = (c: CanvasRenderingContext2D, s: Battle, banner: Extract<Bann
   const ceiling = bandY(s) - BAND.height / 2 - (lines - 1) * BAND.line - MEDAL.size / 2 - 8;
   banner.badges.forEach((badge, i) => {
     const spread = (i - (banner.badges.length - 1) / 2) * MEDAL.gap;
-    const home = { x: STAGE.width / 2 + spread, y: Math.max(s.view.top + 60, ceiling) };
+    const home = { x: STAGE.width / 2 + spread, y: Math.max(s.safe.top + 60, ceiling) };
     let { x, y } = home;
     let size = MEDAL.size;
     if (age < MEDAL.pop) {
