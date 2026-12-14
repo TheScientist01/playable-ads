@@ -8,7 +8,6 @@ import fire from './assets/fire.webp';
 import iconCrown from './assets/icon-crown.webp';
 import iconFood from './assets/icon-food.webp';
 import iconGold from './assets/icon-gold.webp';
-import logo from './assets/logo.webp';
 import rubble from './assets/rubble.webp';
 import archerA from './assets/troop-archer-a.webp';
 import archerB from './assets/troop-archer-b.webp';
@@ -19,6 +18,7 @@ import riderA from './assets/troop-rider-a.webp';
 import riderB from './assets/troop-rider-b.webp';
 import riderC from './assets/troop-rider-c.webp';
 import wallCutout from './assets/wall-cutout.webp';
+import victoryIcons from './assets/victory-icons.webp';
 import wallRubble from './assets/wall-rubble.webp';
 import { STAGE } from './game/config';
 import { createRenderer } from './game/render/create-renderer';
@@ -50,11 +50,21 @@ const COPY: BattleCopy = {
   victory: text('result.victory'),
   defeat: text('result.defeat'),
   loot: text('result.loot'),
+  damageDone: text('result.damageDone'),
+  medals: text('result.medals'),
+  star50: text('result.star50'),
+  star75: text('result.star75'),
+  starCenter: text('result.starCenter'),
+  star100: text('result.star100'),
+  starQuick: text('result.starQuick'),
+  bonuses: text('result.bonuses'),
+  bonusGold: text('result.bonusGold'),
+  troopsLost: text('result.troopsLost'),
+  none: text('result.none'),
   rewardTitle: text('result.rewardTitle'),
   rewardItem: text('result.rewardItem'),
   rewardNote: text('result.rewardNote'),
   cta: text('result.cta'),
-  tagline: text('result.tagline'),
 };
 
 const boot = async () => {
@@ -64,7 +74,7 @@ const boot = async () => {
     wallRubble,
     wallCutout,
     fire,
-    logo,
+    victoryIcons,
     cardInfantry,
     cardArcher,
     cardRider,
@@ -90,7 +100,7 @@ const boot = async () => {
       wallRubble: images.wallRubble,
       wallCutout: images.wallCutout,
       fire: images.fire,
-      logo: images.logo,
+      victoryIcons: images.victoryIcons,
       troops: {
         infantry: [
           { image: images.infantryA, facesRight: false },

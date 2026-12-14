@@ -1,10 +1,9 @@
 import { roundRectPath } from '../../../../runtime/canvas-text';
 import { drawTapHint } from '../../../../runtime/tutorial-hand';
-import { REWARD_CROWNS, RESULT_REVEAL, STAGE } from '../config';
-import { INTRO_SECONDS, introVisible, type Battle } from '../session';
+import { GOLD_BONUS, REWARD_CROWNS, RESULT_REVEAL, STAGE, UNIT_KINDS } from '../config';
+import { destruction, INTRO_SECONDS, introVisible, type Battle } from '../session';
 
-import { CREAM, formatNumber, LABEL_GOLD, text, type RenderInput } from './art';
-import { drawBadge } from './hud';
+import { formatNumber, LABEL_GOLD, text, type BattleCopy, type RenderInput } from './art';
 
 const easeOutBack = (t: number) => 1 + 2.4 * Math.pow(t - 1, 3) + 1.4 * Math.pow(t - 1, 2);
 const clamp01 = (t: number) => Math.max(0, Math.min(1, t));
@@ -97,134 +96,205 @@ export const drawIntro = (c: CanvasRenderingContext2D, s: Battle, { copy }: Rend
   c.restore();
 };
 
-const drawRays = (c: CanvasRenderingContext2D, x: number, y: number, radius: number, time: number) => {
-  c.save();
-  c.translate(x, y);
-  c.rotate(time * 0.4);
-  const gradient = c.createRadialGradient(0, 0, 0, 0, 0, radius);
-  gradient.addColorStop(0, 'rgba(255, 226, 140, 0.55)');
-  gradient.addColorStop(1, 'rgba(255, 200, 90, 0)');
+/** The five stars in the game's order, with the badge each one stands for and its icon cell. */
+const STARS = [
+  { badge: 2, icon: 0, label: 'star50' },
+  { badge: 3, icon: 1, label: 'star75' },
+  { badge: 0, icon: 2, label: 'starCenter' },
+  { badge: 4, icon: 3, label: 'star100' },
+  { badge: 1, icon: 4, label: 'starQuick' },
+] as const;
+const ICON = { cell: 160, empty: 5, medal: 6 };
+const STAR = { x: 303, gap: 89, y: 96, size: 84, every: 0.32 };
+const COLUMN = { bonus: 246, loot: 480, reward: 722, header: 188 };
+const GREEN = '#86f25a';
+export const CTA = { x: 356, y: 448, w: 248, h: 44 };
+
+const drawIcon = (c: CanvasRenderingContext2D, sheet: HTMLImageElement | undefined, index: number, x: number, y: number, size: number) => {
+  if (sheet) c.drawImage(sheet, index * ICON.cell, 0, ICON.cell, ICON.cell, x - size / 2, y - size / 2, size, size);
+};
+
+/** A thin gold rule that fades out at both ends. */
+const rule = (c: CanvasRenderingContext2D, x: number, y: number, half: number, alpha = 0.85) => {
+  const gradient = c.createLinearGradient(x - half, 0, x + half, 0);
+  gradient.addColorStop(0, 'rgba(232, 196, 110, 0)');
+  gradient.addColorStop(0.5, `rgba(240, 206, 120, ${alpha})`);
+  gradient.addColorStop(1, 'rgba(232, 196, 110, 0)');
   c.fillStyle = gradient;
-  for (let i = 0; i < 12; i++) {
-    c.rotate((Math.PI * 2) / 12);
-    c.beginPath();
-    c.moveTo(0, 0);
-    c.lineTo(radius, -radius * 0.13);
-    c.lineTo(radius, radius * 0.13);
-    c.closePath();
-    c.fill();
-  }
-  c.restore();
+  c.fillRect(x - half, y, half * 2, 1.5);
 };
 
-const drawPanel = (c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) => {
-  roundRectPath(c, x, y, w, h, 16);
-  const fill = c.createLinearGradient(0, y, 0, y + h);
-  fill.addColorStop(0, '#24384f');
-  fill.addColorStop(1, '#131d2b');
-  c.fillStyle = fill;
-  c.fill();
-  c.lineWidth = 4;
-  c.strokeStyle = '#d8b25a';
-  c.stroke();
-  roundRectPath(c, x + 6, y + 6, w - 12, h - 12, 11);
-  c.lineWidth = 1.5;
-  c.strokeStyle = 'rgba(255, 228, 160, 0.35)';
-  c.stroke();
+/** Gold italic column heading, underlined like the game's. */
+const heading = (c: CanvasRenderingContext2D, label: string, x: number, y: number) => {
+  text(c, label, x, y, { size: 18, italic: true, align: 'center', fill: LABEL_GOLD, maxWidth: 210 });
+  rule(c, x, y + 13, 100);
 };
 
-/** The end card is two columns: the outcome on the left, the reward and the CTA on the right. */
-const LEFT = 290;
-const RIGHT = 680;
-export const CTA = { x: RIGHT - 150, y: 372, w: 300, h: 68 };
+const titleFill = (c: CanvasRenderingContext2D, won: boolean) => {
+  const gradient = c.createLinearGradient(0, -20, 0, 20);
+  gradient.addColorStop(0, won ? '#fff6c4' : '#ffb4a0');
+  gradient.addColorStop(0.55, won ? '#f2c94c' : '#e2503a');
+  gradient.addColorStop(1, won ? '#c98a1c' : '#9c2214');
+  return gradient;
+};
 
+/** The game's green "Go Home" bar, here sending the player to the store. */
 const drawCta = (c: CanvasRenderingContext2D, label: string, time: number) => {
-  const pulse = 1 + 0.035 * Math.sin(time * 5);
+  const pulse = 1 + 0.03 * Math.sin(time * 5);
   const { x, y, w, h } = CTA;
   c.save();
   c.translate(x + w / 2, y + h / 2);
   c.scale(pulse, pulse);
-  roundRectPath(c, -w / 2, -h / 2 + 4, w, h, 14);
-  c.fillStyle = '#1d3a0c';
+  roundRectPath(c, -w / 2, -h / 2 + 3, w, h, 5);
+  c.fillStyle = '#163a06';
   c.fill();
   const fill = c.createLinearGradient(0, -h / 2, 0, h / 2);
-  fill.addColorStop(0, '#a6e05a');
-  fill.addColorStop(0.5, '#62ad2b');
-  fill.addColorStop(1, '#3d7f17');
-  roundRectPath(c, -w / 2, -h / 2, w, h, 14);
+  fill.addColorStop(0, '#8fe04a');
+  fill.addColorStop(0.5, '#4fae22');
+  fill.addColorStop(1, '#2f7a12');
+  roundRectPath(c, -w / 2, -h / 2, w, h, 5);
   c.fillStyle = fill;
   c.fill();
-  c.lineWidth = 3;
-  c.strokeStyle = '#1f3f0b';
+  c.lineWidth = 2;
+  c.strokeStyle = '#1c4a08';
   c.stroke();
-  roundRectPath(c, -w / 2 + 6, -h / 2 + 5, w - 12, h * 0.36, 9);
-  c.fillStyle = 'rgba(255, 255, 255, 0.25)';
+  roundRectPath(c, -w / 2 + 4, -h / 2 + 3, w - 8, h * 0.34, 3);
+  c.fillStyle = 'rgba(255, 255, 255, 0.22)';
   c.fill();
-  text(c, label, 0, 2, { size: 31, align: 'center', maxWidth: w - 30 });
+  text(c, label, 0, 1, { size: 23, align: 'center', maxWidth: w - 24 });
   c.restore();
 };
 
-export const drawResult = (c: CanvasRenderingContext2D, s: Battle, { art, copy }: RenderInput) => {
-  const t = s.endTime - RESULT_REVEAL;
-  if (t < 0) return;
-  const v = s.view;
-  const won = s.phase === 'won';
-  c.save();
-  c.fillStyle = `rgba(6, 8, 14, ${0.74 * clamp01(t / 0.35)})`;
-  c.fillRect(v.left, v.top, v.right - v.left, v.bottom - v.top);
-
-  const logo = art.logo;
-  const logoIn = easeOutBack(clamp01(t / 0.5));
-  if (logo) {
-    const w = 300;
-    const h = (w * logo.height) / logo.width;
+const drawStars = (c: CanvasRenderingContext2D, s: Battle, sheet: HTMLImageElement | undefined, copy: BattleCopy, t: number) => {
+  let order = 0;
+  STARS.forEach((star, i) => {
+    const x = STAR.x + i * STAR.gap;
+    drawIcon(c, sheet, ICON.empty, x, STAR.y, STAR.size * 0.9);
+    if (s.badges[star.badge] === null) return;
+    const appear = clamp01((t - 0.35 - order++ * STAR.every) / 0.3);
+    if (appear <= 0) return;
+    const pop = easeOutBack(appear);
+    if (appear < 1) {
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      const glow = c.createRadialGradient(x, STAR.y, 0, x, STAR.y, STAR.size * 0.8);
+      glow.addColorStop(0, `rgba(255, 236, 170, ${0.7 * (1 - appear)})`);
+      glow.addColorStop(1, 'rgba(255, 200, 90, 0)');
+      c.fillStyle = glow;
+      c.fillRect(x - STAR.size, STAR.y - STAR.size, STAR.size * 2, STAR.size * 2);
+      c.restore();
+    }
+    drawIcon(c, sheet, star.icon, x, STAR.y, STAR.size * pop);
     c.save();
-    c.translate(LEFT, 24 + h / 2 - (1 - logoIn) * 60);
-    c.globalAlpha = clamp01(t / 0.3);
-    c.drawImage(logo, -w / 2, -h / 2, w, h);
+    c.globalAlpha *= appear;
+    text(c, copy[star.label], x, STAR.y + 50, { size: 13, italic: true, align: 'center', fill: '#f4e4c0', stroke: 0.14, maxWidth: STAR.gap - 4 });
     c.restore();
+  });
+};
+
+const drawColumns = (c: CanvasRenderingContext2D, s: Battle, { art, copy }: RenderInput, t: number) => {
+  const y = COLUMN.header;
+  heading(c, copy.bonuses, COLUMN.bonus, y);
+  if (s.banners.some((b) => b.kind === 'gold')) {
+    text(c, copy.bonusGold, COLUMN.bonus, y + 27, { size: 14, align: 'center', maxWidth: 200 });
+    text(c, `+${formatNumber(GOLD_BONUS)}`, COLUMN.bonus + 10, y + 48, { size: 19, align: 'right', fill: GREEN });
+    if (art.icons.gold) c.drawImage(art.icons.gold, COLUMN.bonus + 13, y + 38, 20, 20);
+  } else {
+    text(c, copy.none, COLUMN.bonus, y + 30, { size: 15, align: 'center', fill: 'rgba(255, 240, 210, 0.6)' });
   }
 
-  const ribbonIn = easeOutBack(clamp01((t - 0.15) / 0.45));
-  c.save();
-  c.translate(LEFT, 238);
-  c.scale(ribbonIn, ribbonIn);
-  drawRibbon(c, won ? copy.victory : copy.defeat, 0, 0, 290, 34, won ? 'red' : 'slate');
-  c.restore();
+  heading(c, copy.loot, COLUMN.loot, y);
+  const count = clamp01((t - 0.6) / 0.9);
+  if (art.icons.gold) c.drawImage(art.icons.gold, COLUMN.loot - 52, y + 18, 28, 28);
+  text(c, formatNumber(s.gold * count), COLUMN.loot - 22, y + 32, { size: 25 });
+  if (art.icons.food) c.drawImage(art.icons.food, COLUMN.loot - 52, y + 48, 28, 28);
+  text(c, formatNumber(s.food * count), COLUMN.loot - 22, y + 62, { size: 25 });
 
-  s.badges.forEach((earned, index) => {
-    const appear = clamp01((t - 0.45 - index * 0.12) / 0.3);
-    if (appear <= 0) return;
-    drawBadge(c, LEFT + (index - 2) * 50, 304, 20, index, earned !== null, easeOutBack(appear));
+  heading(c, copy.rewardTitle, COLUMN.reward, y);
+  const crownIn = easeOutBack(clamp01((t - 0.9) / 0.35));
+  if (art.icons.crown && crownIn > 0) {
+    const size = 46 * crownIn;
+    c.drawImage(art.icons.crown, COLUMN.reward - 62 - size / 2, y + 40 - size / 2, size, size);
+  }
+  text(c, copy.rewardItem.replace('{count}', String(REWARD_CROWNS)), COLUMN.reward - 34, y + 40, { size: 21, maxWidth: 150 });
+  text(c, copy.rewardNote, COLUMN.reward, y + 80, {
+    size: 11,
+    italic: true,
+    align: 'center',
+    fill: 'rgba(255, 240, 210, 0.7)',
+    stroke: 0.12,
+    maxWidth: 230,
   });
+};
 
-  const count = clamp01((t - 0.5) / 0.9);
-  text(c, copy.loot, LEFT, 348, { size: 16, italic: true, align: 'center', fill: LABEL_GOLD });
-  if (art.icons.gold) c.drawImage(art.icons.gold, LEFT - 150, 362, 32, 32);
-  text(c, formatNumber(s.gold * count), LEFT - 112, 379, { size: 23 });
-  if (art.icons.food) c.drawImage(art.icons.food, LEFT + 18, 362, 32, 32);
-  text(c, formatNumber(s.food * count), LEFT + 56, 379, { size: 23 });
+const drawTroopsLost = (c: CanvasRenderingContext2D, s: Battle, { art, copy }: RenderInput) => {
+  const y = 366;
+  heading(c, copy.troopsLost, STAGE.width / 2, y);
+  const kinds = UNIT_KINDS.filter((kind) => s.lost[kind] > 0);
+  if (!kinds.length) {
+    text(c, copy.none, STAGE.width / 2, y + 36, { size: 15, align: 'center', fill: 'rgba(255, 240, 210, 0.6)' });
+    return;
+  }
+  kinds.forEach((kind, i) => {
+    const x = STAGE.width / 2 + (i - (kinds.length - 1) / 2) * 62;
+    const image = art.troops[kind][0]?.image;
+    if (image) {
+      const h = 46;
+      const w = (h * image.width) / image.height;
+      c.drawImage(image, x - w / 2 - 8, y + 66 - h, w, h);
+    }
+    text(c, String(s.lost[kind]), x + 18, y + 58, { size: 17, align: 'right' });
+  });
+};
 
-  const panelIn = easeOutBack(clamp01((t - 0.6) / 0.45));
+/** The game's battle result over the dimmed battlefield: stars, bonuses, loot, the reward, losses. */
+export const drawResult = (c: CanvasRenderingContext2D, s: Battle, input: RenderInput) => {
+  const t = s.endTime - RESULT_REVEAL;
+  if (t < 0) return;
+  const { art, copy } = input;
+  const v = s.view;
+  const won = s.phase === 'won';
+  const fade = clamp01(t / 0.35);
   c.save();
-  c.translate(RIGHT, 182);
-  c.scale(panelIn, panelIn);
-  drawPanel(c, -180, -128, 360, 236);
-  text(c, copy.rewardTitle, 0, -98, { size: 23, align: 'center', fill: LABEL_GOLD });
-  drawRays(c, 0, -14, 90, s.time);
-  if (art.icons.crown) c.drawImage(art.icons.crown, -50, -64, 100, 100);
-  text(c, copy.rewardItem.replace('{count}', String(REWARD_CROWNS)), 0, 70, { size: 28, align: 'center' });
-  c.restore();
-  text(c, copy.rewardNote, RIGHT, 342, { size: 13, italic: true, align: 'center', fill: 'rgba(255, 240, 210, 0.75)', stroke: 0.12 });
+  c.fillStyle = `rgba(4, 6, 4, ${0.62 * fade})`;
+  c.fillRect(v.left, v.top, v.right - v.left, v.bottom - v.top);
+  const band = c.createLinearGradient(v.left, 0, v.right, 0);
+  band.addColorStop(0, 'rgba(0, 0, 0, 0)');
+  band.addColorStop(0.5, `rgba(0, 0, 0, ${0.5 * fade})`);
+  band.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  c.fillStyle = band;
+  c.fillRect(v.left, 162, v.right - v.left, 6);
+  c.globalAlpha = fade;
+  rule(c, STAGE.width / 2, 168, 420, 0.35);
 
-  const ctaIn = clamp01((t - 0.9) / 0.3);
+  const titleIn = easeOutBack(clamp01(t / 0.4));
+  c.save();
+  c.translate(STAGE.width / 2, 30);
+  c.scale(titleIn, titleIn);
+  text(c, won ? copy.victory : copy.defeat, 0, 0, { size: 42, italic: true, align: 'center', fill: titleFill(c, won), stroke: 0.12 });
+  c.restore();
+
+  const left = Math.max(v.left, -240) + 40;
+  text(c, copy.damageDone, left, 24, { size: 14, italic: true, fill: LABEL_GOLD });
+  text(c, `${destruction(s)}%`, left, 47, { size: 22, fill: '#ffd95a' });
+  const right = Math.min(v.right, STAGE.width + 240) - 40;
+  const earned = s.badges.filter((b) => b !== null).length;
+  text(c, copy.medals, right, 24, { size: 14, italic: true, align: 'right', fill: LABEL_GOLD });
+  drawIcon(c, art.victoryIcons, ICON.medal, right - 12, 50, 30);
+  text(c, won ? `+${1 + earned * 2}` : '-5', right - 30, 48, { size: 21, align: 'right', fill: won ? GREEN : '#ff6a4a' });
+
+  drawStars(c, s, art.victoryIcons, copy, t);
+  c.globalAlpha = clamp01((t - 0.45) / 0.3);
+  drawColumns(c, s, input, t);
+  c.globalAlpha = clamp01((t - 0.75) / 0.3);
+  drawTroopsLost(c, s, input);
+
+  const ctaIn = clamp01((t - 1) / 0.3);
   if (ctaIn > 0) {
-    c.save();
     c.globalAlpha = ctaIn;
     drawCta(c, copy.cta, s.time);
-    text(c, copy.tagline, STAGE.width / 2, 490, { size: 22, italic: true, align: 'center', fill: CREAM });
-    c.restore();
-    if (t > 1.6) drawTapHint(c, { x: CTA.x + CTA.w * 0.72, y: CTA.y + CTA.h * 0.6 }, s.time, 'button');
+    c.globalAlpha = 1;
+    if (t > 1.6) drawTapHint(c, { x: CTA.x + CTA.w * 0.93, y: CTA.y + CTA.h * 0.62 }, s.time, 'button');
   }
   c.restore();
 };

@@ -30,9 +30,11 @@ card with a Backpack reward of 250 Crowns. The reward is display only: it does
 not sign in, grant or persist an item, or contact a service. After the card
 appears, a tap opens the store. Replay resets the demo.
 
-The troops, cards, icons and logo in `games/dominations/assets/` are stand-ins
+The troops, cards and icons in `games/dominations/assets/` are stand-ins
 made from the game's public store screenshots, and the battlefield is a
-generated look-alike. Replace it with the partner's official assets,
+generated look-alike. The result screen follows the game's own Victory screen;
+its stars and medal (`victory-icons.webp`) were generated with an image model,
+using gameplay footage as the reference. Replace it with the partner's official assets,
 or get their approval, before the ad is used outside Xsolla. The soundtrack is
 an original march synthesised for this demo. The fire is CGHEVEN's
 "Large Campfire Loop No Smoke" flipbook, which is CC0 (public domain).

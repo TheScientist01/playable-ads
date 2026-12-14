@@ -159,6 +159,14 @@ describe('DomiNations battle playable', () => {
     expect(Math.max(...fired)).toBeGreaterThan(0);
   });
 
+  it('the result counts every troop that fell', () => {
+    const s = followTheHand(3);
+    const lost = s.lost.infantry + s.lost.archer + s.lost.rider;
+    const sent = UNITS.infantry.stock + UNITS.archer.stock + UNITS.rider.stock - s.stock.infantry - s.stock.archer - s.stock.rider;
+    expect(lost).toBeGreaterThan(0);
+    expect(lost).toBeLessThanOrEqual(sent);
+  });
+
   it('the fall of the Town Center gets its banner before the result', () => {
     const s = followTheHand(4);
     expect(s.banners.some((b) => b.kind === 'center' && b.at === s.centerDownAt)).toBe(true);

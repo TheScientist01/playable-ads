@@ -9,7 +9,8 @@ export type BattleArt = {
   wallRubble?: HTMLImageElement;
   wallCutout?: HTMLImageElement;
   fire?: HTMLImageElement;
-  logo?: HTMLImageElement;
+  /** The result screen's stars and medal, in `victory-icons.webp` order. */
+  victoryIcons?: HTMLImageElement;
   troops: Record<UnitKind, readonly Sprite[]>;
   cards: Record<UnitKind, HTMLImageElement | undefined>;
   icons: { gold?: HTMLImageElement; food?: HTMLImageElement; crown?: HTMLImageElement };
@@ -34,11 +35,21 @@ export type BattleCopy = {
   victory: string;
   defeat: string;
   loot: string;
+  damageDone: string;
+  medals: string;
+  star50: string;
+  star75: string;
+  starCenter: string;
+  star100: string;
+  starQuick: string;
+  bonuses: string;
+  bonusGold: string;
+  troopsLost: string;
+  none: string;
   rewardTitle: string;
   rewardItem: string;
   rewardNote: string;
   cta: string;
-  tagline: string;
 };
 
 export type RenderInput = { art: BattleArt; copy: BattleCopy };

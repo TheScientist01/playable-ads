@@ -158,3 +158,5 @@ export const FIRST_DEPLOY_HINT: Point = { x: 390, y: 420 };
 
 export const ENEMY = { name: 'Leonidas300', nation: 'Greek - Classical Age', level: 41 };
 export const REWARD_CROWNS = 250;
+/** Battle bonus for destroying every gold building, as the game pays it. */
+export const GOLD_BONUS = 2000;

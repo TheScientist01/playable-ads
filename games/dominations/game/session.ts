@@ -8,6 +8,7 @@ import {
   BASE,
   DEPLOY_MARGIN,
   FIRST_DEPLOY_HINT,
+  GOLD_BONUS,
   FORESTS,
   PLATE_SCALE,
   QUICK_VICTORY_SECONDS,
@@ -138,6 +139,7 @@ export type Battle = EffectsLayer & {
   holding: Stream | null;
   traps: Trap[];
   banners: Banner[];
+  lost: Record<UnitKind, number>;
   selected: UnitKind;
   stock: Record<UnitKind, number>;
   gold: number;
@@ -261,6 +263,7 @@ export const createBattle = (seed: number): Battle => {
     holding: null,
     traps: createTraps(walls),
     banners: [],
+    lost: { infantry: 0, archer: 0, rider: 0 },
     selected: 'infantry',
     stock: { infantry: UNITS.infantry.stock, archer: UNITS.archer.stock, rider: UNITS.rider.stock },
     gold: 0,
@@ -564,6 +567,7 @@ const destroy = (s: Battle, t: Target) => {
   const percent = destruction(s);
   if (t.kind === 'market' && s.targets.every((other) => other.kind !== 'market' || other.destroyedAt !== null)) {
     s.banners.push({ kind: 'gold', at: s.time, percent });
+    s.gold += GOLD_BONUS;
   }
   if (t.kind === 'center') {
     s.banners.push({ kind: 'center', at: s.time, percent });
@@ -799,6 +803,13 @@ const separate = (units: Unit[]) => {
   }
 };
 
+const hurt = (s: Battle, u: Unit, amount: number) => {
+  u.hp -= amount;
+  if (u.hp > 0 || u.diedAt !== null) return;
+  u.diedAt = s.time;
+  s.lost[u.kind]++;
+};
+
 const stepDefenses = (s: Battle, dt: number) => {
   const alive = aliveUnits(s);
   for (const t of s.targets) {
@@ -838,8 +849,7 @@ const stepShots = (s: Battle, dt: number) => {
     if (shot.hostile) {
       const u = s.units.find((unit) => unit.id === shot.unitId);
       if (u && u.diedAt === null) {
-        u.hp -= shot.damage;
-        if (u.hp <= 0) u.diedAt = s.time;
+        hurt(s, u, shot.damage);
       }
     } else {
       if (shot.targetKey) hitKey(s, shot.targetKey, shot.damage);
@@ -921,8 +931,7 @@ const stepTraps = (s: Battle, alive: Unit[]) => {
     trap.firedAt = s.time;
     for (const u of alive) {
       if (distance(u, trap.at) > TRAP.reach) continue;
-      u.hp -= TRAP.damage;
-      if (u.hp <= 0) u.diedAt = s.time;
+      hurt(s, u, TRAP.damage);
     }
     spawnBurst(s, s.random, trap.at.x, trap.at.y, '#cdbb92', { count: 14, speed: 90, size: 3, lifetime: 0.5 });
     s.shake = Math.max(s.shake, 0.15);
