@@ -22,13 +22,16 @@ a finger down to keep troops coming. Break an archer tower and push through the
 breach, where a hidden trap waits ("Spike Trap!", "Caltrops!", leaving a pit),
 to destroy the Town Center. The walls hold:
 troops either hack through a section or walk round to a gap, and archers shoot
-over them. Damaged buildings burn; a destroyed one goes up in a starburst and
+over them. Damaged buildings burn; a destroyed one vanishes in a white-hot bloom and
 leaves a patch of rubble. Loot flies into the counters. Each star earned (50%,
 75% and 100% damage, Town Center, Quick Victory) pops out of the blast as its
-medal over a dark banner naming it, then flies down to the badges by the
-Destruction readout; the Town Center banner adds the defender's Peace Treaty
+medal over a dark banner naming it, then flies up to the row of five stars
+above the Destruction readout; the Town Center banner adds the defender's Peace Treaty
 line, and a banner marks the fall of every gold building. Once the Town Center
-falls, End Battle turns into Return Home. A viewer
+falls, End Battle turns into Return Home. The HUD follows the game's battle
+screen: loot counters, button and timer top left, the five stars top centre,
+the defender and the loot and medals at stake top right, and the card tray along
+the bottom with its instruction line. A viewer
 who never taps still sees squads march in on their own. A win or timeout opens the result
 card with a Backpack reward of 250 Crowns. The reward is display only: it does
 not sign in, grant or persist an item, or contact a service. After the card

@@ -462,43 +462,68 @@ const puff = (c: CanvasRenderingContext2D, x: number, y: number, r: number, stop
   c.fill();
 };
 
-const STAR_SECONDS = 0.36;
-const STAR_POINTS = 13;
-const STAR_LAYERS: readonly [number, string][] = [
-  [1, '255, 146, 38'],
-  [0.74, '255, 222, 102'],
-  [0.46, '255, 252, 232'],
-];
+const BLOOM = { snap: 0.06, hold: 0.3, fade: 1.1, reach: 1.75, rays: 16, rayLife: 0.28, ringLife: 0.75, tongues: 14 };
 
-/** The game's cartoon blast: a jagged white-hot star that snaps open, then fades into the fireball. */
-const drawStarburst = (c: CanvasRenderingContext2D, b: Blast) => {
-  const t = b.age;
-  if (t >= STAR_SECONDS) return;
-  const open = Math.min(1, t / 0.06);
-  const fade = clamp01(1 - (t - 0.14) / (STAR_SECONDS - 0.14));
-  const outer = b.size * (0.6 + 0.8 * open + t * 0.9);
-  for (const [k, rgb] of STAR_LAYERS) {
+/** A thin additive ray from the blast's heart, the light that spikes out in the game's first frames. */
+const ray = (c: CanvasRenderingContext2D, x: number, y: number, angle: number, length: number, width: number, alpha: number) => {
+  const tip = { x: x + Math.cos(angle) * length, y: y + Math.sin(angle) * length * 0.8 };
+  const gradient = c.createLinearGradient(x, y, tip.x, tip.y);
+  gradient.addColorStop(0, `rgba(255, 255, 235, ${alpha})`);
+  gradient.addColorStop(1, 'rgba(255, 220, 140, 0)');
+  c.fillStyle = gradient;
+  c.beginPath();
+  c.moveTo(x + Math.cos(angle + Math.PI / 2) * width, y + Math.sin(angle + Math.PI / 2) * width);
+  c.lineTo(tip.x, tip.y);
+  c.lineTo(x + Math.cos(angle - Math.PI / 2) * width, y + Math.sin(angle - Math.PI / 2) * width);
+  c.closePath();
+  c.fill();
+};
+
+/** Fire licking up round the footprint: a hot ring on the ground and a crown of flame tongues. */
+const drawGroundFire = (c: CanvasRenderingContext2D, b: Blast, life: number) => {
+  const rx = b.size * (0.85 + 0.35 * (1 - life));
+  const ry = rx * 0.45;
+  c.save();
+  c.translate(b.x, b.ground);
+  c.scale(1, ry / rx);
+  const ring = c.createRadialGradient(0, 0, rx * 0.35, 0, 0, rx);
+  ring.addColorStop(0, `rgba(255, 210, 120, ${0.35 * life})`);
+  ring.addColorStop(0.75, `rgba(255, 128, 34, ${0.85 * life})`);
+  ring.addColorStop(1, 'rgba(255, 90, 20, 0)');
+  c.fillStyle = ring;
+  c.beginPath();
+  c.arc(0, 0, rx, 0, Math.PI * 2);
+  c.fill();
+  c.restore();
+  for (let i = 0; i < BLOOM.tongues; i++) {
+    const angle = b.seed + (i / BLOOM.tongues) * Math.PI * 2;
+    const x = b.x + Math.cos(angle) * rx * 0.88;
+    const y = b.ground + Math.sin(angle) * ry * 0.88;
+    const tall = b.size * (0.22 + 0.25 * hash(b.seed + i * 5.3)) * life;
+    const wide = b.size * 0.07;
+    const flame = c.createLinearGradient(0, y, 0, y - tall);
+    flame.addColorStop(0, `rgba(255, 236, 160, ${life})`);
+    flame.addColorStop(0.5, `rgba(255, 150, 40, ${0.85 * life})`);
+    flame.addColorStop(1, 'rgba(230, 70, 20, 0)');
+    c.fillStyle = flame;
     c.beginPath();
-    for (let i = 0; i < STAR_POINTS * 2; i++) {
-      const angle = b.seed + (i * Math.PI) / STAR_POINTS;
-      const r = outer * k * (i % 2 ? 0.42 : 0.7 + 0.55 * hash(b.seed + i * 3.7));
-      c.lineTo(b.x + Math.cos(angle) * r, b.y + Math.sin(angle) * r * 0.82);
-    }
+    c.moveTo(x - wide, y);
+    c.quadraticCurveTo(x - wide * 0.6, y - tall * 0.55, x + wide * 0.3 * Math.sin(angle * 3), y - tall);
+    c.quadraticCurveTo(x + wide * 0.6, y - tall * 0.55, x + wide, y);
     c.closePath();
-    c.fillStyle = `rgba(${rgb}, ${fade})`;
     c.fill();
   }
 };
 
 /**
- * A building going up: a brief flash, a cluster of fireballs that roll upward and cool into
- * dark smoke, and a dust cloud spreading along the ground at its base.
+ * The game's building blast: a white-hot bloom that swallows the building in a frame, thin rays and
+ * a ring of ground fire round its footprint, then a big yellow glow that cools to an orange haze.
  */
 const drawBlast = (c: CanvasRenderingContext2D, b: Blast) => {
   const t = b.age;
   const grow = 1 - Math.exp(-t * 5.5);
-  const dustAlpha = 0.55 * clamp01(1 - t / BLAST_SECONDS) * clamp01(t * 6);
-  const dustX = b.size * (0.7 + 1.5 * grow);
+  const dustAlpha = 0.45 * clamp01(1 - t / BLAST_SECONDS) * clamp01(t * 6);
+  const dustX = b.size * (0.8 + 1.4 * grow);
   const dust = c.createRadialGradient(b.x, b.ground, 0, b.x, b.ground, dustX);
   dust.addColorStop(0, `rgba(196, 176, 138, ${dustAlpha})`);
   dust.addColorStop(0.6, `rgba(176, 156, 120, ${dustAlpha * 0.6})`);
@@ -513,44 +538,41 @@ const drawBlast = (c: CanvasRenderingContext2D, b: Blast) => {
   c.fill();
   c.restore();
 
-  const count = b.size > 60 ? 13 : 9;
-  const heat = clamp01(1 - t / 0.55);
-  const fade = clamp01(1 - (t - 0.55) / (BLAST_SECONDS - 0.55));
-  for (let i = 0; i < count; i++) {
-    const angle = b.seed + i * 2.399;
-    const reach = b.size * (0.12 + 0.5 * hash(b.seed + i * 7.1));
-    const spread = 0.5 + grow * 0.9;
-    const x = b.x + Math.cos(angle) * reach * spread;
-    const y = b.y + Math.sin(angle) * reach * 0.55 * spread - t * b.size * (0.35 + 0.4 * hash(i + b.seed));
-    const r = b.size * (0.28 + 0.2 * hash(b.seed - i * 3.3)) * (0.45 + grow * 0.95);
-    const smoke = 0.8 * fade * clamp01(t * 5);
-    puff(c, x, y, r * 1.12, [
-      [0, `rgba(78, 68, 60, ${smoke})`],
-      [0.65, `rgba(62, 54, 48, ${smoke * 0.75})`],
-      [1, 'rgba(50, 44, 40, 0)'],
-    ]);
-    if (heat > 0) {
-      const core = heat * (0.75 + 0.25 * hash(i * 1.7 + b.seed));
-      puff(c, x, y, r, [
-        [0, `rgba(255, 250, 214, ${core})`],
-        [0.3, `rgba(255, 200, 84, ${core * 0.95})`],
-        [0.68, `rgba(236, 98, 30, ${core * 0.8})`],
-        [1, 'rgba(170, 44, 16, 0)'],
-      ]);
+  c.save();
+  c.globalCompositeOperation = 'lighter';
+  const ringLife = clamp01(1 - t / BLOOM.ringLife);
+  if (ringLife > 0) drawGroundFire(c, b, ringLife);
+  const strength = t < BLOOM.hold ? 1 : clamp01(1 - (t - BLOOM.hold) / BLOOM.fade);
+  const white = clamp01(1 - t / 0.4);
+  const reach = b.size * BLOOM.reach * (0.65 + 0.35 * clamp01(t / BLOOM.snap)) * (1 + 0.2 * grow);
+  const cy = b.y + (b.ground - b.y) * 0.35;
+  const g = Math.round(200 + 55 * white);
+  const bl = Math.round(90 + 150 * white);
+  const bloom = c.createRadialGradient(b.x, cy, 0, b.x, cy, reach);
+  bloom.addColorStop(0, `rgba(255, 255, ${Math.round(200 + 50 * white)}, ${strength})`);
+  bloom.addColorStop(0.3, `rgba(255, ${g}, ${bl}, ${0.85 * strength})`);
+  bloom.addColorStop(0.62, `rgba(255, ${Math.round(150 + 60 * white)}, 60, ${0.45 * strength})`);
+  bloom.addColorStop(1, 'rgba(255, 120, 30, 0)');
+  c.fillStyle = bloom;
+  c.beginPath();
+  c.arc(b.x, cy, reach, 0, Math.PI * 2);
+  c.fill();
+  if (t < BLOOM.rayLife) {
+    const fade = 1 - t / BLOOM.rayLife;
+    for (let i = 0; i < BLOOM.rays; i++) {
+      const angle = b.seed * 1.3 + (i / BLOOM.rays) * Math.PI * 2 + hash(b.seed + i) * 0.3;
+      const length = reach * (0.9 + 0.6 * hash(b.seed * 2 + i * 1.9));
+      ray(c, b.x, cy, angle, length, b.size * 0.035, 0.8 * fade);
     }
   }
-
-  drawStarburst(c, b);
-  if (t < 0.16) {
-    const flash = 1 - t / 0.16;
-    c.save();
-    c.globalCompositeOperation = 'lighter';
-    puff(c, b.x, b.y, b.size * (0.9 + t * 3), [
-      [0, `rgba(255, 246, 210, ${0.85 * flash})`],
-      [0.5, `rgba(255, 190, 90, ${0.35 * flash})`],
-      [1, 'rgba(255, 140, 40, 0)'],
+  c.restore();
+  if (t < 0.12) {
+    const core = 1 - t / 0.12;
+    puff(c, b.x, cy, b.size * 1.1, [
+      [0, `rgba(255, 255, 248, ${core})`],
+      [0.55, `rgba(255, 250, 220, ${0.85 * core})`],
+      [1, 'rgba(255, 240, 190, 0)'],
     ]);
-    c.restore();
   }
 };
 

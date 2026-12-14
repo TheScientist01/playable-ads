@@ -133,7 +133,13 @@ describe('DomiNations battle playable', () => {
     expect(s.units).toHaveLength(UNITS.archer.squad);
     expect(s.units.every((u) => u.kind === 'archer')).toBe(true);
     expect(s.stock.archer).toBe(UNITS.archer.stock - UNITS.archer.squad);
-    expect(card.x).toBeGreaterThan(700);
+    expect(card.x).toBeLessThan(200);
+    expect(card.y).toBeGreaterThan(400);
+  });
+
+  it('troops never land under the card tray', () => {
+    const s = createBattle(2);
+    for (const p of [{ x: 300, y: 530 }, { x: 600, y: 500 }, { x: 80, y: 480 }]) expect(deployPoint(s, p).y).toBeLessThanOrEqual(cardRect(s, 'infantry').y);
   });
 
   it('a squad marches out in file, not as a blob', () => {

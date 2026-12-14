@@ -23,6 +23,7 @@ export type BattleCopy = {
   quickVictory: string;
   availableLoot: string;
   destruction: string;
+  defeatLoss: string;
   hintDeploy: string;
   hintMore: string;
   goal: string;

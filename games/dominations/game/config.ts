@@ -16,7 +16,7 @@ export const RESULT_REVEAL = 0.55;
 /** A viewer who never taps still sees the raid: squads march in on their own. */
 export const AUTO_DEPLOY_AFTER = 4.5;
 export const QUICK_VICTORY_SECONDS = 60;
-export const TRAY_HEIGHT = 122;
+export const TRAY_HEIGHT = 112;
 
 export type UnitKind = 'infantry' | 'archer' | 'rider';
 export const UNIT_KINDS: UnitKind[] = ['infantry', 'archer', 'rider'];
@@ -160,7 +160,9 @@ export const TRAP = { depth: 30, trigger: 16, reach: 30, damage: 34 };
 export const DEPLOY_MARGIN = 30;
 export const FIRST_DEPLOY_HINT: Point = { x: 390, y: 420 };
 
-export const ENEMY = { name: 'Leonidas300', nation: 'Greek - Classical Age', level: 41 };
+export const ENEMY = { name: 'Leonidas300', nation: 'Greek - Classical Age', alliance: 'Hoplite League', level: 41 };
+/** Medals at stake: a win pays the base plus a share per star, a defeat costs the penalty. */
+export const MEDALS = { base: 1, perStar: 2, defeat: 5 };
 export const REWARD_CROWNS = 250;
 /** Battle bonus for destroying every gold building, as the game pays it. */
 export const GOLD_BONUS = 2000;

@@ -183,7 +183,8 @@ const DEBRIS_COLORS = ['#5b3a24', '#7a4a2a', '#8d8a82', '#a9a397', '#b4532f', '#
 const BLAST_SIZE: Record<TargetKind, number> = { tower: 44, house: 34, market: 42, farm: 36, center: 70 };
 /** The left HUD column follows the screen's left edge, not the stage's. */
 export const hudLeft = (s: Battle) => Math.max(s.view.left, -240) + 12;
-export const lootIcon = (s: Battle, kind: 'gold' | 'food'): Point => ({ x: hudLeft(s) + 18, y: kind === 'gold' ? 30 : 72 });
+/** The game's top-left counters sit side by side: gold, then food. */
+export const lootIcon = (s: Battle, kind: 'gold' | 'food'): Point => ({ x: hudLeft(s) + (kind === 'gold' ? 14 : 134), y: 18 });
 
 const toRect = ([x0, y0, x1, y1]: readonly [number, number, number, number]): Rect => ({
   x: x0 * PLATE_SCALE,
@@ -349,26 +350,25 @@ export const inWoods = (p: Point) => FORESTS.some((forest) => insidePolygon(p, f
 /** The tray hugs the bottom of the screen; very tall screens keep it near the meadow. */
 export const trayTop = (s: Battle) => Math.min(s.view.bottom, STAGE.height + 120) - TRAY_HEIGHT;
 
-const CARD = { width: 72, height: 109, gap: 8 };
+export const CARD = { width: 64, height: 79, gap: 11 };
 
-export const cardRect = (s: Battle, kind: UnitKind): Rect => {
-  const index = UNIT_KINDS.indexOf(kind);
-  const total = UNIT_KINDS.length * CARD.width + (UNIT_KINDS.length - 1) * CARD.gap;
-  return {
-    x: STAGE.width - 12 - total + index * (CARD.width + CARD.gap),
-    y: trayTop(s) + 6,
-    w: CARD.width,
-    h: CARD.height,
-  };
-};
+/** The n-th slot of the tray, counted from the left edge; the troop cards take the first ones. */
+export const traySlot = (s: Battle, index: number): Rect => ({
+  x: hudLeft(s) + 2 + index * (CARD.width + CARD.gap),
+  y: trayTop(s) + 7,
+  w: CARD.width,
+  h: CARD.height,
+});
 
-export const endButton = (s: Battle): Rect => ({ x: hudLeft(s), y: 100, w: 132, h: 36 });
+export const cardRect = (s: Battle, kind: UnitKind): Rect => traySlot(s, UNIT_KINDS.indexOf(kind));
+
+export const endButton = (s: Battle): Rect => ({ x: hudLeft(s), y: 38, w: 118, h: 26 });
 
 const inside = (p: Point, r: Rect) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
 
 /** Snaps a tap to the nearest open spot in the meadow: outside the walls and out of the woods. */
 export const deployPoint = (s: Battle, p: Point): Point => {
-  const bottom = Math.min(s.view.bottom, STAGE.height + 60) - 24;
+  const bottom = trayTop(s) - 10;
   let at = p;
   for (let pass = 0; pass < 3; pass++) {
     at = { x: Math.max(24, Math.min(STAGE.width - 24, at.x)), y: Math.max(24, Math.min(bottom, at.y)) };
@@ -569,10 +569,10 @@ const destroy = (s: Battle, t: Target) => {
       x: top.x + push * size * 0.3,
       y: top.y + s.random.between(-8, 8),
       vx: push * s.random.between(60, 170) * (size / 44),
-      vy: -s.random.between(200, 420),
+      vy: -s.random.between(240, 500),
       angle: s.random.between(0, Math.PI),
       spin: s.random.between(-14, 14),
-      size: s.random.between(1.6, 3.8) * (0.6 + size / 110),
+      size: s.random.between(2.2, 5) * (0.6 + size / 110),
       color: DEBRIS_COLORS[s.random.integer(0, DEBRIS_COLORS.length)],
       land: ground + s.random.between(-14, 16),
       age: 0,
