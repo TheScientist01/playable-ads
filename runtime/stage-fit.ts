@@ -7,6 +7,8 @@ export type Stage = Size & {
   trimBottom?: number;
   /** Where spare height goes: 0 puts it all below the stage, 0.5 (default) splits it. */
   alignY?: number;
+  /** Where spare width goes: 1 puts it all left of the stage, 0.5 (default) splits it. */
+  alignX?: number;
 };
 
 export const fitStage = (
@@ -14,7 +16,7 @@ export const fitStage = (
   stage: Stage,
   safe: Insets,
 ) => {
-  const { width, height, trimTop = 0, trimBottom = 0, alignY = 0.5 } = stage;
+  const { width, height, trimTop = 0, trimBottom = 0, alignY = 0.5, alignX = 0.5 } = stage;
   const availableWidth = Math.max(1, viewport.width - safe.left - safe.right);
   const availableHeight = Math.max(1, viewport.height - safe.top - safe.bottom);
   const heightScale = availableHeight / (height - trimTop - trimBottom);
@@ -24,7 +26,7 @@ export const fitStage = (
   const minAspect = Math.min(1, Math.max(0.84, availableWidth / availableHeight));
   const scaleX = Math.min(widthScale, heightScale / minAspect);
   const scaleY = Math.min(scaleX, heightScale);
-  const left = safe.left + (availableWidth - width * scaleX) / 2;
+  const left = safe.left + (availableWidth - width * scaleX) * alignX;
   const top =
     safe.top +
     (availableHeight - (height - trimTop - trimBottom) * scaleY) * alignY -

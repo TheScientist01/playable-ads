@@ -5,16 +5,16 @@ import {
   cardRect,
   createBattle,
   deployPoint,
-  END_BUTTON,
+  endButton,
   finished,
   handlePointer,
   hasTroops,
   hintPoint,
+  inWoods,
   isOutside,
   isStoreTarget,
   showHint,
   step,
-  wallY,
   type Battle,
 } from '../game/session';
 
@@ -65,17 +65,18 @@ describe('DomiNations battle playable', () => {
     expect(finished(s)).toBe(true);
   });
 
-  it('troops always land in the meadow outside the walls', () => {
+  it('troops always land in the open meadow: outside the walls and out of the woods', () => {
     const s = createBattle(3);
     for (const p of [
-      { x: 270, y: 300 },
-      { x: 10, y: 380 },
-      { x: 530, y: 900 },
-      { x: 200, y: 560 },
+      { x: 700, y: 200 },
+      { x: 10, y: 300 },
+      { x: 940, y: 530 },
+      { x: 520, y: 360 },
+      { x: 60, y: 520 },
     ]) {
       const at = deployPoint(s, p);
       expect(isOutside(at)).toBe(true);
-      expect(at.y).toBeGreaterThan(wallY(at.x));
+      expect(inWoods(at)).toBe(false);
     }
   });
 
@@ -85,18 +86,18 @@ describe('DomiNations battle playable', () => {
     expect(s.selected).toBe('archer');
     const card = cardRect(s, 'archer');
     expect(s.units).toHaveLength(0);
-    tap(s, { x: 300, y: 680 });
+    tap(s, { x: 300, y: 400 });
     expect(s.units).toHaveLength(UNITS.archer.squad);
     expect(s.units.every((u) => u.kind === 'archer')).toBe(true);
     expect(s.stock.archer).toBe(UNITS.archer.stock - UNITS.archer.squad);
-    expect(card.y).toBeGreaterThan(680);
+    expect(card.x).toBeGreaterThan(700);
   });
 
   it('the hint stops asking for troops once every card is empty', () => {
     const s = createBattle(4);
     for (let i = 0; i < 40 && hasTroops(s); i++) {
       for (const kind of ['infantry', 'archer', 'rider'] as const) tap(s, cardRect(s, kind));
-      tap(s, { x: 300, y: 680 });
+      tap(s, { x: 300, y: 400 });
     }
     expect(hasTroops(s)).toBe(false);
     s.idle = 10;
@@ -105,7 +106,8 @@ describe('DomiNations battle playable', () => {
 
   it('End Battle before any damage counts as a defeat', () => {
     const s = createBattle(1);
-    tap(s, { x: END_BUTTON.x + 10, y: END_BUTTON.y + 10 });
+    const button = endButton(s);
+    tap(s, { x: button.x + 10, y: button.y + 10 });
     expect(s.phase).toBe('lost');
   });
 

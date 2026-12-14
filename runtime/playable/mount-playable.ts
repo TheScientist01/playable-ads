@@ -1,4 +1,4 @@
-import { onAdViewableChange, whenAdReady } from '../mraid';
+import { onAdViewableChange, requestLandscape, whenAdReady } from '../mraid';
 import { createSeed } from '../random';
 import { createRedirectGate } from '../redirect-gate';
 import { createSoundBank, type SoundSprite } from '../sound';
@@ -12,6 +12,8 @@ export type PlayableLabels = {
   mute: string;
   unmute: string;
   replay: string;
+  /** Shown over the game on a portrait touch screen when the game requires landscape. */
+  rotate?: string;
 };
 
 export type MountPlayableOptions<State, RenderInput> = {
@@ -28,6 +30,8 @@ export type MountPlayableOptions<State, RenderInput> = {
   /** Taps after which any tap opens the store mid-round; 0 = only after the round. */
   redirectAfterTaps: number;
   labels: PlayableLabels;
+  /** Landscape-only games pause behind a "rotate your phone" card on portrait touch screens. */
+  requireLandscape?: boolean;
 };
 
 const MAX_PIXEL_RATIO = 2;
@@ -45,7 +49,15 @@ html,body{margin:0;height:100%;overflow:hidden;touch-action:none;-webkit-user-se
 .mg-mute{bottom:auto;transform:translate(-50%,-50%);border:0;box-shadow:none;background:none}
 .mg-mute svg{padding:5px;border-radius:50%;border:2px solid #1f1f27;background:rgba(255,255,255,.92);box-shadow:0 2px 0 #1f1f27;width:min(20px,4.5vw);height:min(20px,4.5vw)}
 .mg-replay{right:calc(10px + env(safe-area-inset-right,0px))}
+.mg-rotate{position:fixed;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;
+  background:radial-gradient(circle at 50% 42%,#26324a,#0b0f18 70%);color:#fff6dc;font:700 20px/1.3 Georgia,'Times New Roman',serif;text-align:center;padding:24px}
+.mg-rotate[hidden]{display:none}
+.mg-rotate svg{width:92px;height:92px;animation:mg-turn 2.4s ease-in-out infinite}
+@keyframes mg-turn{0%,20%{transform:rotate(0)}45%,80%{transform:rotate(-90deg)}100%{transform:rotate(0)}}
 `;
+
+const PHONE =
+  '<rect x="7" y="2.5" width="10" height="19" rx="2" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="M10.5 18.5h3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>';
 
 const SPEAKER = '<path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/>';
 const WAVES =
@@ -116,6 +128,19 @@ export const mountPlayable = <State, RenderInput>(
   );
   root.appendChild(replayButton);
 
+  const rotateCard = document.createElement('div');
+  rotateCard.className = 'mg-rotate';
+  rotateCard.innerHTML = `${svg(PHONE)}<div>${labels.rotate ?? ''}</div>`;
+  rotateCard.hidden = true;
+  rotateCard.addEventListener('pointerdown', (event) => event.stopPropagation());
+  root.appendChild(rotateCard);
+  const portraitTouch =
+    options.requireLandscape && typeof matchMedia === 'function'
+      ? matchMedia('(orientation: portrait) and (pointer: coarse)')
+      : null;
+  const needsRotation = () => portraitTouch?.matches ?? false;
+  if (options.requireLandscape) requestLandscape();
+
   const resize = () => {
     const bounds = canvas.getBoundingClientRect();
     const style = getComputedStyle(root);
@@ -146,6 +171,7 @@ export const mountPlayable = <State, RenderInput>(
   };
   new ResizeObserver(requestResize).observe(root);
   window.addEventListener('resize', requestResize);
+  portraitTouch?.addEventListener('change', requestResize);
 
   const begin = () => {
     state = options.createState(createSeed());
@@ -157,6 +183,13 @@ export const mountPlayable = <State, RenderInput>(
   replayButton.addEventListener('click', begin);
 
   const frame = (now: number) => {
+    const isPortrait = needsRotation();
+    if (rotateCard.hidden === isPortrait) rotateCard.hidden = !isPortrait;
+    if (isPortrait) {
+      previousTime = null;
+      requestAnimationFrame(frame);
+      return;
+    }
     const deltaSeconds =
       previousTime === null || !isRunning
         ? 0

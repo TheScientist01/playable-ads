@@ -4,9 +4,8 @@ import {
   burn,
   DEBRIS_SECONDS,
   firePoints,
-  FOOD_ICON,
-  GOLD_ICON,
   LOOT_FLIGHT,
+  lootIcon,
   type Battle,
   type Blast,
   type Shot,
@@ -20,7 +19,13 @@ import type { BattleArt } from './art';
 const SPRITE_SCALE = 0.5;
 const RUIN_FADE = 0.3;
 
-/** The painting fills the stage; mirrored copies cover any screen area past its edges. */
+/** Below the wall's shadow the painting's bottom band is only meadow and woods. */
+const BOTTOM_STRIP = 70;
+
+/**
+ * The painting fills the stage. Mirrored copies cover the screen past its sides and top; below,
+ * its bottom band repeats back and forth so the base is never reflected under the meadow.
+ */
 export const drawBattlefield = (c: CanvasRenderingContext2D, image: HTMLImageElement | undefined, v: View) => {
   const { width: w, height: h } = STAGE;
   if (!image) {
@@ -29,16 +34,31 @@ export const drawBattlefield = (c: CanvasRenderingContext2D, image: HTMLImageEle
     return;
   }
   const pad = 16;
-  for (let ty = Math.floor((v.top - pad) / h); ty <= Math.floor((v.bottom + pad) / h); ty++) {
-    for (let tx = Math.floor((v.left - pad) / w); tx <= Math.floor((v.right + pad) / w); tx++) {
-      const flipX = Math.abs(tx) % 2 === 1;
+  const strip = BOTTOM_STRIP;
+  const stripSource = (strip / h) * image.height;
+  for (let tx = Math.floor((v.left - pad) / w); tx <= Math.floor((v.right + pad) / w); tx++) {
+    const flipX = Math.abs(tx) % 2 === 1;
+    c.save();
+    c.translate(tx * w + (flipX ? w : 0), 0);
+    c.scale(flipX ? -1 : 1, 1);
+    for (let ty = Math.floor((v.top - pad) / h); ty < 0; ty++) {
       const flipY = Math.abs(ty) % 2 === 1;
       c.save();
-      c.translate(tx * w + (flipX ? w : 0), ty * h + (flipY ? h : 0));
-      c.scale(flipX ? -1 : 1, flipY ? -1 : 1);
+      c.translate(0, ty * h + (flipY ? h : 0));
+      c.scale(1, flipY ? -1 : 1);
       c.drawImage(image, 0, 0, w, h);
       c.restore();
     }
+    c.drawImage(image, 0, 0, w, h);
+    for (let k = 0; h + k * strip < v.bottom + pad; k++) {
+      const flipY = k % 2 === 0;
+      c.save();
+      c.translate(0, h + k * strip + (flipY ? strip : 0));
+      c.scale(1, flipY ? -1 : 1);
+      c.drawImage(image, 0, image.height - stripSource, image.width, stripSource, 0, 0, w, strip);
+      c.restore();
+    }
+    c.restore();
   }
 };
 
@@ -351,7 +371,7 @@ export const drawLoot = (c: CanvasRenderingContext2D, s: Battle, art: BattleArt)
   for (const l of s.loot) {
     const t = Math.min(1, l.age / LOOT_FLIGHT);
     const ease = t * t * (3 - 2 * t);
-    const goal = l.kind === 'gold' ? GOLD_ICON : FOOD_ICON;
+    const goal = lootIcon(s, l.kind);
     const x = l.x + (goal.x - l.x) * ease;
     const y = l.y + (goal.y - l.y) * ease - 70 * Math.sin(Math.PI * t);
     const size = 22 - 6 * t;

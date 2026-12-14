@@ -109,8 +109,9 @@ const boot = async () => {
     },
     createState: createBattle,
     renderInput,
-    stage: { ...STAGE, trimBottom: 100, alignY: 0 },
-    mutePosition: { x: 508, y: 166 },
+    stage: { ...STAGE, trimBottom: 40, alignX: 1, alignY: 0 },
+    mutePosition: { x: 928, y: 168 },
+    requireLandscape: true,
     soundSprite: BATTLE_SOUNDS,
     isStoreTarget,
     storeLinks: {
@@ -118,7 +119,12 @@ const boot = async () => {
       googlePlay: 'https://play.google.com/store/apps/details?id=com.nexonm.dominations.adk',
     },
     redirectAfterTaps: 0,
-    labels: { mute: text('controls.mute'), unmute: text('controls.unmute'), replay: text('controls.replay') },
+    labels: {
+      mute: text('controls.mute'),
+      unmute: text('controls.unmute'),
+      replay: text('controls.replay'),
+      rotate: text('controls.rotate'),
+    },
   });
 };
 

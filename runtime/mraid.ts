@@ -9,6 +9,10 @@ type MraidEvent = 'ready' | 'viewableChange';
 type Mraid = {
   getState: () => string;
   isViewable: () => boolean;
+  setOrientationProperties?: (properties: {
+    allowOrientationChange: boolean;
+    forceOrientation: 'portrait' | 'landscape' | 'none';
+  }) => void;
   addEventListener: (
     event: MraidEvent,
     listener: (value?: boolean) => void,
@@ -44,6 +48,14 @@ export const whenAdReady = (start: () => void) => {
     return;
   }
   startWhenViewable();
+};
+
+/** Asks the container to show the ad in landscape; containers without the call ignore it. */
+export const requestLandscape = () => {
+  mraidOf()?.setOrientationProperties?.({
+    allowOrientationChange: true,
+    forceOrientation: 'landscape',
+  });
 };
 
 /** Calls `listener(isViewable)` whenever the container shows or hides the ad. */

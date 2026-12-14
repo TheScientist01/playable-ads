@@ -81,6 +81,9 @@ export const drawRibbon = (
   c.restore();
 };
 
+/** Over the open meadow, clear of the HUD and the base. */
+const INTRO_AT = { x: 320, y: 290 };
+
 /** "Destroy the Town Center!" drops in at the start and lifts away once the raid is going. */
 export const drawIntro = (c: CanvasRenderingContext2D, s: Battle, { copy }: RenderInput) => {
   if (!introVisible(s)) return;
@@ -88,7 +91,7 @@ export const drawIntro = (c: CanvasRenderingContext2D, s: Battle, { copy }: Rend
   const leave = clamp01((s.time - INTRO_SECONDS) / 0.4);
   c.save();
   c.globalAlpha = 1 - leave;
-  c.translate(STAGE.width / 2, 520 - leave * 40);
+  c.translate(INTRO_AT.x, INTRO_AT.y - leave * 40);
   c.scale(appear, appear);
   drawRibbon(c, copy.goal, 0, 0, 400, 27);
   c.restore();
@@ -130,7 +133,10 @@ const drawPanel = (c: CanvasRenderingContext2D, x: number, y: number, w: number,
   c.stroke();
 };
 
-export const CTA = { x: 110, y: 760, w: 320, h: 72 };
+/** The end card is two columns: the outcome on the left, the reward and the CTA on the right. */
+const LEFT = 290;
+const RIGHT = 680;
+export const CTA = { x: RIGHT - 150, y: 372, w: 300, h: 68 };
 
 const drawCta = (c: CanvasRenderingContext2D, label: string, time: number) => {
   const pulse = 1 + 0.035 * Math.sin(time * 5);
@@ -167,14 +173,13 @@ export const drawResult = (c: CanvasRenderingContext2D, s: Battle, { art, copy }
   c.fillStyle = `rgba(6, 8, 14, ${0.74 * clamp01(t / 0.35)})`;
   c.fillRect(v.left, v.top, v.right - v.left, v.bottom - v.top);
 
-  const cx = STAGE.width / 2;
   const logo = art.logo;
   const logoIn = easeOutBack(clamp01(t / 0.5));
   if (logo) {
-    const w = 360;
+    const w = 300;
     const h = (w * logo.height) / logo.width;
     c.save();
-    c.translate(cx, 34 + h / 2 - (1 - logoIn) * 60);
+    c.translate(LEFT, 24 + h / 2 - (1 - logoIn) * 60);
     c.globalAlpha = clamp01(t / 0.3);
     c.drawImage(logo, -w / 2, -h / 2, w, h);
     c.restore();
@@ -182,42 +187,42 @@ export const drawResult = (c: CanvasRenderingContext2D, s: Battle, { art, copy }
 
   const ribbonIn = easeOutBack(clamp01((t - 0.15) / 0.45));
   c.save();
-  c.translate(cx, 288);
+  c.translate(LEFT, 238);
   c.scale(ribbonIn, ribbonIn);
-  drawRibbon(c, won ? copy.victory : copy.defeat, 0, 0, 300, 36, won ? 'red' : 'slate');
+  drawRibbon(c, won ? copy.victory : copy.defeat, 0, 0, 290, 34, won ? 'red' : 'slate');
   c.restore();
 
   s.badges.forEach((earned, index) => {
     const appear = clamp01((t - 0.45 - index * 0.12) / 0.3);
     if (appear <= 0) return;
-    drawBadge(c, cx + (index - 2) * 54, 358, 21, index, earned !== null, easeOutBack(appear));
+    drawBadge(c, LEFT + (index - 2) * 50, 304, 20, index, earned !== null, easeOutBack(appear));
   });
 
   const count = clamp01((t - 0.5) / 0.9);
-  text(c, copy.loot, cx, 404, { size: 16, italic: true, align: 'center', fill: LABEL_GOLD });
-  if (art.icons.gold) c.drawImage(art.icons.gold, cx - 150, 416, 32, 32);
-  text(c, formatNumber(s.gold * count), cx - 112, 433, { size: 23 });
-  if (art.icons.food) c.drawImage(art.icons.food, cx + 18, 416, 32, 32);
-  text(c, formatNumber(s.food * count), cx + 56, 433, { size: 23 });
+  text(c, copy.loot, LEFT, 348, { size: 16, italic: true, align: 'center', fill: LABEL_GOLD });
+  if (art.icons.gold) c.drawImage(art.icons.gold, LEFT - 150, 362, 32, 32);
+  text(c, formatNumber(s.gold * count), LEFT - 112, 379, { size: 23 });
+  if (art.icons.food) c.drawImage(art.icons.food, LEFT + 18, 362, 32, 32);
+  text(c, formatNumber(s.food * count), LEFT + 56, 379, { size: 23 });
 
   const panelIn = easeOutBack(clamp01((t - 0.6) / 0.45));
   c.save();
-  c.translate(cx, 590);
+  c.translate(RIGHT, 182);
   c.scale(panelIn, panelIn);
-  drawPanel(c, -200, -114, 400, 222);
-  text(c, copy.rewardTitle, 0, -84, { size: 23, align: 'center', fill: LABEL_GOLD });
-  drawRays(c, 0, -6, 92, s.time);
-  if (art.icons.crown) c.drawImage(art.icons.crown, -50, -56, 100, 100);
-  text(c, copy.rewardItem.replace('{count}', String(REWARD_CROWNS)), 0, 72, { size: 28, align: 'center' });
+  drawPanel(c, -180, -128, 360, 236);
+  text(c, copy.rewardTitle, 0, -98, { size: 23, align: 'center', fill: LABEL_GOLD });
+  drawRays(c, 0, -14, 90, s.time);
+  if (art.icons.crown) c.drawImage(art.icons.crown, -50, -64, 100, 100);
+  text(c, copy.rewardItem.replace('{count}', String(REWARD_CROWNS)), 0, 70, { size: 28, align: 'center' });
   c.restore();
-  text(c, copy.rewardNote, cx, 728, { size: 13, italic: true, align: 'center', fill: 'rgba(255, 240, 210, 0.75)', stroke: 0.12 });
+  text(c, copy.rewardNote, RIGHT, 342, { size: 13, italic: true, align: 'center', fill: 'rgba(255, 240, 210, 0.75)', stroke: 0.12 });
 
   const ctaIn = clamp01((t - 0.9) / 0.3);
   if (ctaIn > 0) {
     c.save();
     c.globalAlpha = ctaIn;
     drawCta(c, copy.cta, s.time);
-    text(c, copy.tagline, cx, 868, { size: 21, italic: true, align: 'center', fill: CREAM });
+    text(c, copy.tagline, STAGE.width / 2, 490, { size: 22, italic: true, align: 'center', fill: CREAM });
     c.restore();
     if (t > 1.6) drawTapHint(c, { x: CTA.x + CTA.w * 0.72, y: CTA.y + CTA.h * 0.6 }, s.time, 'button');
   }

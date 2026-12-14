@@ -13,17 +13,21 @@ Sound starts after a user gesture. Each game has a store link on its end card.
 
 ## DomiNations prototype
 
-A portrait version of the game's raid screen. Tap the meadow to deploy squads
-of infantry, archers and riders, break an archer tower, and push through the
-breach to destroy the Town Center. Loot flies into the counters, buildings burn
+A landscape version of the game's raid screen, laid out like the game itself.
+On a phone held upright, a "Rotate your phone to play" card covers the screen
+and the battle stays paused until the phone is turned. Inside an MRAID ad
+container it also asks the container to lock landscape. Tap the meadow to
+deploy squads of infantry, archers and riders, break an archer tower, and push
+through the breach to destroy the Town Center. Loot flies into the counters, buildings burn
 and the five battle badges fill as destruction rises. A viewer who never taps
 still sees squads march in on their own. A win or timeout opens the result
 card with a Backpack reward of 250 Crowns. The reward is display only: it does
 not sign in, grant or persist an item, or contact a service. After the card
 appears, a tap opens the store. Replay resets the demo.
 
-The battle art in `games/dominations/assets/` is a stand-in made from the
-game's public store screenshots. Replace it with the partner's official assets,
+The troops, cards, icons and logo in `games/dominations/assets/` are stand-ins
+made from the game's public store screenshots, and the battlefield is a
+generated look-alike. Replace it with the partner's official assets,
 or get their approval, before the ad is used outside Xsolla. The soundtrack is
 an original march synthesised for this demo.
 

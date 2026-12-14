@@ -5,8 +5,9 @@ import {
   availableLoot,
   cardRect,
   destruction,
-  END_BUTTON,
+  endButton,
   hintPoint,
+  hudLeft,
   introVisible,
   showHint,
   trayTop,
@@ -36,16 +37,17 @@ const icon = (c: CanvasRenderingContext2D, image: HTMLImageElement | undefined, 
 };
 
 const drawResources = (c: CanvasRenderingContext2D, s: Battle, { art }: RenderInput) => {
-  icon(c, art.icons.gold, 30, 30, 38);
-  text(c, formatNumber(s.shownGold), 54, 24, { size: 21 });
-  meter(c, 54, 39, 104, s.shownGold / LOOT_CAPACITY.gold, '#fff07a', '#d9a514');
-  icon(c, art.icons.food, 30, 72, 38);
-  text(c, formatNumber(s.shownFood), 54, 66, { size: 21 });
-  meter(c, 54, 81, 104, s.shownFood / LOOT_CAPACITY.food, '#ffbd73', '#d8641c');
+  const x = hudLeft(s);
+  icon(c, art.icons.gold, x + 18, 30, 38);
+  text(c, formatNumber(s.shownGold), x + 42, 24, { size: 21 });
+  meter(c, x + 42, 39, 104, s.shownGold / LOOT_CAPACITY.gold, '#fff07a', '#d9a514');
+  icon(c, art.icons.food, x + 18, 72, 38);
+  text(c, formatNumber(s.shownFood), x + 42, 66, { size: 21 });
+  meter(c, x + 42, 81, 104, s.shownFood / LOOT_CAPACITY.food, '#ffbd73', '#d8641c');
 };
 
-const drawEndButton = (c: CanvasRenderingContext2D, label: string) => {
-  const { x, y, w, h } = END_BUTTON;
+const drawEndButton = (c: CanvasRenderingContext2D, s: Battle, label: string) => {
+  const { x, y, w, h } = endButton(s);
   roundRectPath(c, x, y + 2, w, h, 7);
   c.fillStyle = 'rgba(30, 6, 2, 0.6)';
   c.fill();
@@ -71,8 +73,9 @@ const clock = (seconds: number) => {
 };
 
 const drawTimer = (c: CanvasRenderingContext2D, s: Battle, { copy }: RenderInput) => {
-  text(c, copy.timeRemaining, 14, 156, { size: 15, italic: true, fill: LABEL_GOLD });
-  text(c, clock(ROUND_SECONDS - s.elapsed), 14, 180, { size: 22 });
+  const x = hudLeft(s) + 2;
+  text(c, copy.timeRemaining, x, 156, { size: 15, italic: true, fill: LABEL_GOLD });
+  text(c, clock(ROUND_SECONDS - s.elapsed), x, 180, { size: 22 });
 };
 
 const drawEnemy = (c: CanvasRenderingContext2D, s: Battle, { art, copy }: RenderInput) => {
@@ -156,14 +159,15 @@ export const drawBadge = (c: CanvasRenderingContext2D, x: number, y: number, r: 
 
 const drawDestruction = (c: CanvasRenderingContext2D, s: Battle, { copy }: RenderInput) => {
   const top = trayTop(s);
-  const gold = c.createLinearGradient(0, top + 22, 0, top + 58);
+  const gold = c.createLinearGradient(0, top + 20, 0, top + 54);
   gold.addColorStop(0, '#fff3b0');
   gold.addColorStop(1, '#e2a628');
-  text(c, `${destruction(s)}%`, 14, top + 42, { size: 38, fill: gold });
-  text(c, copy.destruction, 14, top + 74, { size: 15, italic: true, fill: LABEL_GOLD });
+  const x = hudLeft(s);
+  text(c, `${destruction(s)}%`, x + 2, top + 38, { size: 36, fill: gold });
+  text(c, copy.destruction, x + 2, top + 68, { size: 15, italic: true, fill: LABEL_GOLD });
   s.badges.forEach((earned, index) => {
     const pop = earned === null ? 1 : 1 + 0.5 * Math.max(0, 1 - (s.time - earned) / 0.35);
-    drawBadge(c, 28 + index * 31, top + 104, 13, index, earned !== null, pop);
+    drawBadge(c, x + 16 + index * 31, top + 98, 13, index, earned !== null, pop);
   });
 };
 
@@ -204,29 +208,20 @@ const drawCards = (c: CanvasRenderingContext2D, s: Battle, { art }: RenderInput)
   }
 };
 
-/** Darkens the strip behind the tray so the cards read over the bright meadow. */
-const drawTrayShade = (c: CanvasRenderingContext2D, s: Battle) => {
-  const top = trayTop(s) - 34;
-  const gradient = c.createLinearGradient(0, top, 0, s.view.bottom);
-  gradient.addColorStop(0, 'rgba(12, 8, 4, 0)');
-  gradient.addColorStop(0.35, 'rgba(12, 8, 4, 0.38)');
-  gradient.addColorStop(1, 'rgba(12, 8, 4, 0.6)');
-  c.fillStyle = gradient;
-  c.fillRect(s.view.left, top, s.view.right - s.view.left, s.view.bottom - top);
-};
+const SHADE_DEPTH = 140;
 
 const drawTopShade = (c: CanvasRenderingContext2D, s: Battle) => {
-  const gradient = c.createLinearGradient(0, s.view.top, 0, 200);
+  const gradient = c.createLinearGradient(0, s.view.top, 0, SHADE_DEPTH);
   gradient.addColorStop(0, 'rgba(10, 8, 6, 0.4)');
   gradient.addColorStop(1, 'rgba(10, 8, 6, 0)');
   c.fillStyle = gradient;
-  c.fillRect(s.view.left, s.view.top, s.view.right - s.view.left, 200 - s.view.top);
+  c.fillRect(s.view.left, s.view.top, s.view.right - s.view.left, SHADE_DEPTH - s.view.top);
 };
 
 export const HINT_STYLE = {
   fontFamily: SERIF,
   size: 21,
-  maxWidth: 440,
+  maxWidth: 380,
   height: 46,
   ribbon: 'rgba(20, 12, 6, 0.78)',
   text: CREAM,
@@ -237,15 +232,15 @@ export const HINT_STYLE = {
 const drawHint = (c: CanvasRenderingContext2D, s: Battle, { copy }: RenderInput) => {
   if (!showHint(s)) return;
   const point = hintPoint(s);
-  if (!introVisible(s)) drawHintRibbon(c, s.deploys ? copy.hintMore : copy.hintDeploy, { x: STAGE.width / 2, y: point.y - 92 }, HINT_STYLE);
+  const ribbonX = Math.max(HINT_STYLE.maxWidth / 2 + 10, Math.min(STAGE.width - HINT_STYLE.maxWidth / 2 - 10, point.x));
+  if (!introVisible(s)) drawHintRibbon(c, s.deploys ? copy.hintMore : copy.hintDeploy, { x: ribbonX, y: point.y - 92 }, HINT_STYLE);
   drawTapHint(c, point, s.time);
 };
 
 export const drawHud = (c: CanvasRenderingContext2D, s: Battle, input: RenderInput) => {
   drawTopShade(c, s);
-  drawTrayShade(c, s);
   drawResources(c, s, input);
-  drawEndButton(c, input.copy.endBattle);
+  drawEndButton(c, s, input.copy.endBattle);
   drawTimer(c, s, input);
   drawEnemy(c, s, input);
   drawDestruction(c, s, input);

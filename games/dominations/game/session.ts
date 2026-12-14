@@ -5,9 +5,10 @@ import {
   BUILDING,
   DEFEAT_DELAY,
   DEFENSE,
+  BASE,
   DEPLOY_MARGIN,
-  DEPLOY_X,
   FIRST_DEPLOY_HINT,
+  FORESTS,
   PLATE_SCALE,
   QUICK_VICTORY_SECONDS,
   RESULT_REVEAL,
@@ -18,7 +19,6 @@ import {
   UNIT_KINDS,
   UNITS,
   VICTORY_DELAY,
-  WALL,
   type TargetKind,
   type UnitKind,
 } from './config';
@@ -140,8 +140,9 @@ export const DEBRIS_SECONDS = 2.2;
 const DEBRIS_GRAVITY = 560;
 const DEBRIS_COLORS = ['#5b3a24', '#7a4a2a', '#8d8a82', '#a9a397', '#b4532f', '#c4672f', '#3b2a1f'];
 const BLAST_SIZE: Record<TargetKind, number> = { tower: 44, house: 34, market: 42, farm: 36, center: 70 };
-export const GOLD_ICON: Point = { x: 30, y: 30 };
-export const FOOD_ICON: Point = { x: 30, y: 72 };
+/** The left HUD column follows the screen's left edge, not the stage's. */
+export const hudLeft = (s: Battle) => Math.max(s.view.left, -240) + 12;
+export const lootIcon = (s: Battle, kind: 'gold' | 'food'): Point => ({ x: hudLeft(s) + 18, y: kind === 'gold' ? 30 : 72 });
 
 const toRect = ([x0, y0, x1, y1]: readonly [number, number, number, number]): Rect => ({
   x: x0 * PLATE_SCALE,
@@ -219,46 +220,78 @@ const cue = (s: Battle, sound: SoundCue) => {
 
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 
-export const wallY = (x: number) => {
-  for (let i = 1; i < WALL.length; i++) {
-    const a = WALL[i - 1];
-    const b = WALL[i];
-    if (x <= b.x || i === WALL.length - 1) {
-      const t = (x - a.x) / (b.x - a.x);
-      return a.y + (b.y - a.y) * Math.max(0, Math.min(1, t));
-    }
+const insidePolygon = (p: Point, polygon: readonly Point[]) => {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const a = polygon[i];
+    const b = polygon[j];
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
   }
-  return WALL[0].y;
+  return inside;
 };
 
-export const isOutside = (p: Point) => p.y > wallY(p.x) - 3;
+const nearestOnPolygon = (p: Point, polygon: readonly Point[]) => {
+  let best = polygon[0];
+  let bestDistance = Infinity;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const a = polygon[j];
+    const b = polygon[i];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+    const q = { x: a.x + dx * t, y: a.y + dy * t };
+    const d = Math.hypot(p.x - q.x, p.y - q.y);
+    if (d < bestDistance) [best, bestDistance] = [q, d];
+  }
+  return { point: best, distance: bestDistance };
+};
+
+/** Moves a point out of a polygon until it is at least `margin` clear of its edge. */
+const pushOut = (p: Point, polygon: readonly Point[], margin: number): Point => {
+  const inside = insidePolygon(p, polygon);
+  const { point, distance: d } = nearestOnPolygon(p, polygon);
+  if (!inside && d >= margin) return p;
+  const center = polygon.reduce((sum, q) => ({ x: sum.x + q.x / polygon.length, y: sum.y + q.y / polygon.length }), { x: 0, y: 0 });
+  let nx = inside ? point.x - p.x : p.x - point.x;
+  let ny = inside ? point.y - p.y : p.y - point.y;
+  if (Math.hypot(nx, ny) < 0.01) [nx, ny] = [point.x - center.x, point.y - center.y];
+  const n = Math.hypot(nx, ny) || 1;
+  return { x: point.x + (nx / n) * margin, y: point.y + (ny / n) * margin };
+};
+
+export const isOutside = (p: Point) => !insidePolygon(p, BASE);
+export const inWoods = (p: Point) => FORESTS.some((forest) => insidePolygon(p, forest));
 
 /** The tray hugs the bottom of the screen; very tall screens keep it near the meadow. */
-export const trayTop = (s: Battle) => Math.min(s.view.bottom, STAGE.height + 220) - TRAY_HEIGHT;
+export const trayTop = (s: Battle) => Math.min(s.view.bottom, STAGE.height + 120) - TRAY_HEIGHT;
 
-const CARD = { width: 80, height: 121, gap: 10 };
+const CARD = { width: 72, height: 109, gap: 8 };
 
 export const cardRect = (s: Battle, kind: UnitKind): Rect => {
   const index = UNIT_KINDS.indexOf(kind);
   const total = UNIT_KINDS.length * CARD.width + (UNIT_KINDS.length - 1) * CARD.gap;
   return {
     x: STAGE.width - 12 - total + index * (CARD.width + CARD.gap),
-    y: trayTop(s) + 8,
+    y: trayTop(s) + 6,
     w: CARD.width,
     h: CARD.height,
   };
 };
 
-export const END_BUTTON: Rect = { x: 12, y: 100, w: 132, h: 36 };
+export const endButton = (s: Battle): Rect => ({ x: hudLeft(s), y: 100, w: 132, h: 36 });
 
 const inside = (p: Point, r: Rect) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
 
-/** Snaps a tap to the nearest spot in the meadow, outside the walls and above the tray. */
+/** Snaps a tap to the nearest open spot in the meadow: outside the walls and out of the woods. */
 export const deployPoint = (s: Battle, p: Point): Point => {
-  const x = Math.max(DEPLOY_X.min, Math.min(DEPLOY_X.max, p.x));
-  const low = trayTop(s) - 18;
-  const high = Math.min(low, wallY(x) + DEPLOY_MARGIN);
-  return { x, y: Math.max(high, Math.min(low, p.y)) };
+  const bottom = Math.min(s.view.bottom, STAGE.height + 60) - 24;
+  let at = p;
+  for (let pass = 0; pass < 3; pass++) {
+    at = { x: Math.max(24, Math.min(STAGE.width - 24, at.x)), y: Math.max(24, Math.min(bottom, at.y)) };
+    at = pushOut(at, BASE, DEPLOY_MARGIN);
+    for (const forest of FORESTS) at = pushOut(at, forest, 14);
+  }
+  return at;
 };
 
 export const finished = (s: Battle) => s.phase === 'won' || s.phase === 'lost';
@@ -279,10 +312,10 @@ const nextKind = (s: Battle, from: UnitKind) =>
 
 export const hintPoint = (s: Battle): Point => {
   if (!s.deploys) return FIRST_DEPLOY_HINT;
-  const tower = s.targets.find((t) => t.kind === 'tower' && t.destroyedAt === null && t.anchor.x > 270)
-    ?? s.targets.find((t) => t.kind === 'tower' && t.destroyedAt === null);
-  const x = tower ? tower.anchor.x * 0.8 + 54 : 300;
-  return deployPoint(s, { x, y: 660 });
+  const tower = s.targets.find((t) => t.kind === 'tower' && t.destroyedAt === null);
+  const breach = tower ?? s.targets.find((t) => t.kind === 'tower');
+  if (!breach) return FIRST_DEPLOY_HINT;
+  return deployPoint(s, { x: breach.anchor.x - 95, y: breach.anchor.y + 70 });
 };
 
 export const INTRO_SECONDS = 2.8;
@@ -340,7 +373,7 @@ const finish = (s: Battle, outcome: 'won' | 'lost') => {
 
 export const handlePointer = (s: Battle, e: GamePointerEvent) => {
   if (e.phase !== 'down' || finished(s)) return;
-  if (inside(e, END_BUTTON)) {
+  if (inside(e, endButton(s))) {
     finish(s, s.badges.some((b) => b !== null) ? 'won' : 'lost');
     return;
   }
@@ -353,7 +386,6 @@ export const handlePointer = (s: Battle, e: GamePointerEvent) => {
     s.idle = 0;
     return;
   }
-  if (e.y >= trayTop(s)) return;
   deploy(s, e);
 };
 
