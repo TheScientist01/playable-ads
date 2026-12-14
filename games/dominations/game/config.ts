@@ -108,6 +108,25 @@ export const FORESTS = [
     [1280, 720],
   ]),
 ];
+/** The outer wall's walkway, traced on the plate; its footprint lies 20–38 px lower. */
+const WALL_TOP: readonly [number, number][] = [
+  [710, -40],
+  [394, 214],
+  [622, 404],
+  [722, 458],
+  [892, 568],
+  [1012, 494],
+  [1110, 420],
+  [1340, 298],
+];
+/** Troops collide with the middle of the wall's footprint. */
+export const WALL_LINE = fromPlate(WALL_TOP.map(([x, y]) => [x, y + 29]));
+/** Wall edges that run through a tower: that span stands until the tower falls. */
+export const WALL_TOWERS: Readonly<Record<number, string>> = { 2: 'tower-left', 5: 'tower-right' };
+export const WALL_SECTION = 52;
+export const WALL_HP = 650;
+/** How far the painted wall reaches above and below its collision line. */
+export const WALL_BAND = { above: 58 * PLATE_SCALE, below: 14 * PLATE_SCALE };
 /** Troops may only land this far outside the walls. */
 export const DEPLOY_MARGIN = 30;
 export const FIRST_DEPLOY_HINT: Point = { x: 390, y: 420 };

@@ -1,9 +1,10 @@
-import { PLATE_SCALE, STAGE, TARGET_SPECS } from '../config';
+import { PLATE_SCALE, STAGE, TARGET_SPECS, WALL_BAND } from '../config';
 import {
   BLAST_SECONDS,
   burn,
   DEBRIS_SECONDS,
   firePoints,
+  isOpen,
   LOOT_FLIGHT,
   lootIcon,
   type Battle,
@@ -12,6 +13,7 @@ import {
   type Target,
   type Unit,
   type View,
+  type WallSection,
 } from '../session';
 
 import type { BattleArt } from './art';
@@ -82,6 +84,38 @@ export const drawRuins = (c: CanvasRenderingContext2D, s: Battle, image: HTMLIma
   }
 };
 
+/** Copies a plate-registered overlay onto one wall section's band, and only that band. */
+const drawBand = (c: CanvasRenderingContext2D, image: HTMLImageElement, w: WallSection) => {
+  const x0 = Math.max(0, Math.floor(Math.min(w.a.x, w.b.x)));
+  const x1 = Math.min(STAGE.width, Math.ceil(Math.max(w.a.x, w.b.x)));
+  const y0 = Math.max(0, Math.floor(Math.min(w.a.y, w.b.y) - WALL_BAND.above));
+  const y1 = Math.min(STAGE.height, Math.ceil(Math.max(w.a.y, w.b.y) + WALL_BAND.below));
+  if (x1 <= x0 || y1 <= y0) return;
+  const k = image.width / STAGE.width;
+  c.save();
+  c.beginPath();
+  c.moveTo(w.a.x, w.a.y - WALL_BAND.above);
+  c.lineTo(w.b.x, w.b.y - WALL_BAND.above);
+  c.lineTo(w.b.x, w.b.y + WALL_BAND.below);
+  c.lineTo(w.a.x, w.a.y + WALL_BAND.below);
+  c.closePath();
+  c.clip();
+  c.drawImage(image, x0 * k, y0 * k, (x1 - x0) * k, (y1 - y0) * k, x0, y0, x1 - x0, y1 - y0);
+  c.restore();
+};
+
+/** Broken wall sections show the collapsed-wall overlay, clipped to the section's band. */
+export const drawWallRubble = (c: CanvasRenderingContext2D, s: Battle, image: HTMLImageElement | undefined) => {
+  if (!image) return;
+  for (const w of s.walls) {
+    if (w.tower || w.destroyedAt === null) continue;
+    c.save();
+    c.globalAlpha = Math.min(1, (s.time - w.destroyedAt) / 0.25);
+    drawBand(c, image, w);
+    c.restore();
+  }
+};
+
 const bar = (c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, share: number, fill: string) => {
   c.fillStyle = 'rgba(10, 6, 4, 0.85)';
   c.fillRect(x - 1, y - 1, w + 2, h + 2);
@@ -96,6 +130,10 @@ export const drawBuildingBars = (c: CanvasRenderingContext2D, s: Battle) => {
     if (t.destroyedAt !== null || t.hp >= t.maxHp || s.time - t.hitAt > 3) continue;
     const w = t.kind === 'center' ? 64 : 42;
     bar(c, t.anchor.x - w / 2, t.rect.y + t.rect.h * 0.12, w, 6, t.hp / t.maxHp, '#e0322b');
+  }
+  for (const w of s.walls) {
+    if (w.tower || isOpen(s, w) || w.hp >= w.maxHp || s.time - w.hitAt > 3) continue;
+    bar(c, (w.a.x + w.b.x) / 2 - 16, (w.a.y + w.b.y) / 2 - 40, 32, 5, w.hp / w.maxHp, '#e0322b');
   }
 };
 
@@ -125,6 +163,53 @@ export const drawGoalMarker = (c: CanvasRenderingContext2D, s: Battle) => {
   c.restore();
 };
 
+const GALLOP_HZ = 2.2;
+
+/**
+ * A galloping mount from one still: the legs below the hip are two slices that tuck and swing
+ * out of step, while the body above rocks and lifts on each stride.
+ */
+const drawMount = (c: CanvasRenderingContext2D, image: HTMLImageElement, hip: number, u: Unit, s: Battle) => {
+  const { width: w, height: h } = image;
+  const hipY = Math.round(h * hip);
+  const top = -h + 2;
+  const stride = u.moving ? s.time * GALLOP_HZ * Math.PI * 2 + u.id * 1.3 : 0;
+  const recoil = Math.max(0, 1 - (s.time - u.attackAt) / 0.3);
+  const lift = u.moving ? -Math.pow(Math.max(0, Math.sin(stride)), 0.8) * 8 : Math.sin(s.time * 2.4 + u.id) * 0.6;
+  const pitch = u.moving ? Math.sin(stride + 0.9) * 0.09 : -recoil * 0.1;
+  const sideways = w / h > 0.7;
+  [0, 1].forEach((side) => {
+    const phase = stride + side * Math.PI * 0.7;
+    const tuck = u.moving ? (sideways ? 0.3 : 0.42) * Math.max(0, Math.sin(phase)) : 0;
+    const reach = u.moving ? (sideways ? 0.55 : 0.2) * Math.cos(phase) : 0;
+    const sx = side ? Math.floor(w / 2) : 0;
+    const sw = side ? w - sx : Math.ceil(w / 2);
+    c.save();
+    c.translate(0, top + hipY + lift);
+    c.transform(1, 0, reach, 1 - tuck, 0, 0);
+    c.drawImage(image, sx, hipY - 1, sw, h - hipY + 1, -w / 2 + sx, -1, sw, h - hipY + 1);
+    c.restore();
+  });
+  c.save();
+  c.translate(0, top + hipY + lift);
+  c.rotate(pitch);
+  c.drawImage(image, 0, 0, w, hipY + 3, -w / 2, -hipY, w, hipY + 3);
+  c.restore();
+};
+
+/** Dust kicked up behind a galloping mount. */
+const drawHoofDust = (c: CanvasRenderingContext2D, s: Battle, u: Unit) => {
+  if (!u.moving || u.diedAt !== null) return;
+  for (let k = 0; k < 3; k++) {
+    const age = (s.time * GALLOP_HZ + u.id * 0.37 + k / 3) % 1;
+    const r = 2.5 + age * 6;
+    c.fillStyle = `rgba(214, 196, 150, ${0.42 * (1 - age)})`;
+    c.beginPath();
+    c.ellipse(u.x - u.facing * (5 + age * 14), u.y - 1 - age * 5, r, r * 0.6, 0, 0, Math.PI * 2);
+    c.fill();
+  }
+};
+
 const drawUnit = (c: CanvasRenderingContext2D, s: Battle, u: Unit, art: BattleArt) => {
   const sprites = art.troops[u.kind];
   const sprite = sprites[u.variant % sprites.length];
@@ -133,10 +218,12 @@ const drawUnit = (c: CanvasRenderingContext2D, s: Battle, u: Unit, art: BattleAr
   const pop = Math.min(1, age / 0.22);
   const scale = SPRITE_SCALE * (0.55 + 0.45 * pop + 0.12 * Math.sin(Math.min(1, age / 0.3) * Math.PI));
   const dying = u.diedAt === null ? 0 : Math.min(1, (s.time - u.diedAt) / 1.3);
+  const mounted = image && sprite.hip !== undefined && !dying;
   const phase = s.time * 11 + u.id * 1.7;
-  const bob = u.moving && !dying ? -Math.abs(Math.sin(phase)) * 2.4 : 0;
-  const strike = s.time - u.attackAt < 0.16 ? (u.kind === 'infantry' ? 3 : -1.5) * u.facing : 0;
+  const bob = u.moving && !dying && !mounted ? -Math.abs(Math.sin(phase)) * 2.4 : 0;
+  const strike = s.time - u.attackAt < 0.16 && !mounted ? (u.kind === 'infantry' ? 3 : -1.5) * u.facing : 0;
 
+  if (mounted) drawHoofDust(c, s, u);
   c.save();
   c.globalAlpha = 1 - dying * dying;
   c.fillStyle = 'rgba(20, 30, 8, 0.35)';
@@ -145,11 +232,12 @@ const drawUnit = (c: CanvasRenderingContext2D, s: Battle, u: Unit, art: BattleAr
   c.fill();
   c.translate(u.x + strike, u.y + bob + dying * 4);
   if (dying) c.rotate(u.facing * dying * 1.25);
-  else if (u.moving) c.rotate(Math.sin(phase) * 0.05);
+  else if (u.moving && !mounted) c.rotate(Math.sin(phase) * 0.05);
   if (image) {
     const flip = sprite.facesRight ? u.facing < 0 : u.facing > 0;
     c.scale(flip ? -scale : scale, scale);
-    c.drawImage(image, -image.width / 2, -image.height + 2);
+    if (mounted) drawMount(c, image, sprite.hip ?? 1, u, s);
+    else c.drawImage(image, -image.width / 2, -image.height + 2);
   } else {
     c.fillStyle = '#2f6fd6';
     c.fillRect(-5, -18, 10, 18);
@@ -206,36 +294,83 @@ const drawShot = (c: CanvasRenderingContext2D, shot: Shot) => {
   c.restore();
 };
 
-const tongue = (c: CanvasRenderingContext2D, x: number, y: number, width: number, height: number, sway: number, color: string) => {
-  c.fillStyle = color;
+/** A flame tongue: round at the base, drawn up to a point that leans with `sway`. */
+const tongue = (c: CanvasRenderingContext2D, x: number, y: number, width: number, height: number, sway: number) => {
   c.beginPath();
-  c.moveTo(x - width, y);
-  c.bezierCurveTo(x - width * 1.25, y - height * 0.35, x - width * 0.3 + sway * 0.4, y - height * 0.7, x + sway, y - height);
-  c.bezierCurveTo(x + width * 0.3 + sway * 0.4, y - height * 0.7, x + width * 1.25, y - height * 0.35, x + width, y);
-  c.quadraticCurveTo(x, y + width * 0.5, x - width, y);
+  c.moveTo(x + sway, y - height);
+  c.bezierCurveTo(x + sway * 0.4 + width * 0.35, y - height * 0.55, x + width, y - height * 0.3, x + width * 0.8, y - width * 0.1);
+  c.quadraticCurveTo(x, y + width * 0.75, x - width * 0.8, y - width * 0.1);
+  c.bezierCurveTo(x - width, y - height * 0.3, x + sway * 0.4 - width * 0.35, y - height * 0.55, x + sway, y - height);
+  c.closePath();
   c.fill();
 };
 
-/** Licking flame tongues: a red outer layer, an orange body and a pale core, each flickering. */
+const FLAME_LAYERS = [
+  { fill: '#c8321a', width: 1, height: 1 },
+  { fill: '#f2701f', width: 0.78, height: 0.8 },
+  { fill: '#ffb238', width: 0.55, height: 0.58 },
+  { fill: '#fff0a8', width: 0.3, height: 0.34 },
+] as const;
+const LICKS = 5;
+const EMBERS = 4;
+
+/**
+ * One fire: three flickering tongues side by side, each layered red to pale yellow, with licks
+ * that tear off the top, rise and cool, embers drifting higher and a soft warm glow.
+ */
 const drawFlame = (c: CanvasRenderingContext2D, x: number, y: number, size: number, time: number, seed: number) => {
   c.save();
   c.globalCompositeOperation = 'lighter';
-  puff(c, x, y - size * 0.5, size * 1.8, [
-    [0, 'rgba(255, 150, 50, 0.32)'],
-    [1, 'rgba(255, 90, 20, 0)'],
-  ]);
+  const glow = c.createRadialGradient(x, y - size * 0.6, 0, x, y - size * 0.6, size * 2.4);
+  glow.addColorStop(0, `rgba(255, 140, 40, ${0.28 + 0.06 * Math.sin(time * 17 + seed)})`);
+  glow.addColorStop(1, 'rgba(255, 90, 20, 0)');
+  c.fillStyle = glow;
+  c.fillRect(x - size * 2.4, y - size * 3, size * 4.8, size * 4.8);
   c.restore();
-  for (let i = 0; i < 3; i++) {
-    const side = i - 1;
-    const phase = time * (9 + i * 2.3) + seed + i * 1.9;
-    const height = size * (1.7 - Math.abs(side) * 0.5) * (1 + 0.16 * Math.sin(phase) + 0.08 * Math.sin(phase * 2.7));
-    const width = size * (0.5 - Math.abs(side) * 0.1);
-    const sway = Math.sin(time * 4.2 + seed + i) * size * 0.25;
-    const base = x + side * size * 0.38;
-    tongue(c, base, y, width, height, sway, 'rgba(206, 52, 20, 0.78)');
-    tongue(c, base, y, width * 0.7, height * 0.74, sway * 0.8, 'rgba(255, 140, 34, 0.9)');
-    tongue(c, base, y, width * 0.4, height * 0.45, sway * 0.6, 'rgba(255, 238, 168, 0.95)');
+
+  c.save();
+  for (let i = 0; i < LICKS; i++) {
+    const life = 0.55 + 0.3 * hash(seed + i * 2.7);
+    const p = (time / life + hash(seed * 1.9 + i * 5.3)) % 1;
+    const lx = x + (hash(seed + i * 3.9) - 0.5) * size * 1.4 + Math.sin(time * 6 + i * 2) * size * 0.15 + p * size * 0.3;
+    const ly = y - size * (1.1 + p * 1.6);
+    const scale = size * 0.42 * (1 - p) * (0.7 + 0.5 * hash(seed + i));
+    c.globalAlpha = Math.min(1, p * 6) * (1 - p);
+    c.fillStyle = p < 0.4 ? '#ffa030' : '#d8461c';
+    tongue(c, lx, ly, scale * 0.55, scale * 2, Math.sin(time * 8 + i) * scale * 0.4);
   }
+  c.restore();
+
+  const swell = 1 + 0.08 * Math.sin(time * 11 + seed);
+  for (const layer of FLAME_LAYERS.slice(0, 3)) {
+    c.fillStyle = layer.fill;
+    tongue(c, x + size * 0.1, y, size * 1.35 * layer.width, size * 1.25 * layer.height * swell, size * 0.25);
+  }
+  for (let k = 0; k < 3; k++) {
+    const side = k - 1;
+    const odd = hash(seed * 2.3 + k * 6.1);
+    const phase = time * (9 + k * 2.6 + odd * 3) + seed * 1.3 + k * 2.1;
+    const height = size * (2.2 - Math.abs(side) * (0.5 + odd * 0.5)) * (1 + 0.16 * Math.sin(phase) + 0.09 * Math.sin(phase * 2.3 + 1));
+    const width = size * (0.6 - Math.abs(side) * 0.14) * (0.85 + odd * 0.3);
+    const sway = (Math.sin(time * 4.6 + seed + k * 1.4) * 0.8 + 0.55) * size * 0.32;
+    const base = x + side * size * (0.55 + odd * 0.2);
+    for (const layer of FLAME_LAYERS) {
+      c.fillStyle = layer.fill;
+      tongue(c, base, y, width * layer.width, height * layer.height, sway * layer.height);
+    }
+  }
+
+  c.save();
+  c.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < EMBERS; i++) {
+    const p = (time / (1.4 + hash(seed + i) * 0.8) + hash(seed * 3.3 + i * 9.1)) % 1;
+    const ex = x + (hash(seed + i * 4.4) - 0.5) * size * 1.6 + Math.sin(time * 3 + i * 2.1) * size * 0.5 * p + p * size * 0.8;
+    const ey = y - size * 1.6 - p * size * 3.5;
+    c.globalAlpha = (1 - p) * (0.55 + 0.45 * Math.sin(time * 21 + i * 3));
+    c.fillStyle = '#ffd36e';
+    c.fillRect(ex - 0.9, ey - 0.9, 1.8, 1.8);
+  }
+  c.restore();
 };
 
 export const drawFires = (c: CanvasRenderingContext2D, s: Battle) => {
@@ -243,7 +378,10 @@ export const drawFires = (c: CanvasRenderingContext2D, s: Battle) => {
     const heat = burn(s, t);
     if (heat <= 0) return;
     const scale = t.kind === 'center' ? 1.3 : t.kind === 'tower' ? 0.9 : 1;
-    firePoints(t).forEach((p, i) => drawFlame(c, p.x, p.y, (6 + 7 * heat) * scale, s.time, index * 3.1 + i * 1.7));
+    firePoints(t).forEach((p, i) => {
+      const seed = index * 3.1 + i * 1.7 + 1;
+      drawFlame(c, p.x, p.y, (6 + 6 * heat) * scale * (0.75 + 0.45 * hash(seed * 4.1)), s.time, seed);
+    });
   });
 };
 
@@ -359,9 +497,32 @@ export const drawDebris = (c: CanvasRenderingContext2D, s: Battle) => {
   }
 };
 
+/** Within this distance behind a standing wall section, the wall hides a troop's lower half. */
+const WALL_SHADOW = 70;
+
+const standing = (s: Battle) => s.walls.filter((w) => !w.tower && !isOpen(s, w));
+
+/** True when the troop stands on the far side of a standing wall, so the wall should cover it. */
+const behindWall = (walls: readonly WallSection[], u: Unit) =>
+  walls.some((w) => {
+    const lo = Math.min(w.a.x, w.b.x) - 8;
+    const hi = Math.max(w.a.x, w.b.x) + 8;
+    if (u.x < lo || u.x > hi) return false;
+    const t = Math.max(0, Math.min(1, (u.x - w.a.x) / (w.b.x - w.a.x || 1)));
+    const gap = w.a.y + (w.b.y - w.a.y) * t - u.y;
+    return gap > 0 && gap < WALL_SHADOW;
+  });
+
+
+/** Troops behind the wall first, then the standing wall over them, then everyone in front. */
 export const drawUnits = (c: CanvasRenderingContext2D, s: Battle, art: BattleArt) => {
+  const walls = standing(s);
   const ordered = [...s.units].sort((a, b) => a.y - b.y);
-  ordered.forEach((u) => drawUnit(c, s, u, art));
+  const behind = ordered.filter((u) => behindWall(walls, u));
+  behind.forEach((u) => drawUnit(c, s, u, art));
+  const cutout = art.wallCutout;
+  if (cutout) walls.filter((w) => behind.some((u) => behindWall([w], u))).forEach((w) => drawBand(c, cutout, w));
+  ordered.filter((u) => !behind.includes(u)).forEach((u) => drawUnit(c, s, u, art));
 };
 
 export const drawShots = (c: CanvasRenderingContext2D, s: Battle) => s.shots.forEach((shot) => drawShot(c, shot));

@@ -12,9 +12,11 @@ import {
   hintPoint,
   inWoods,
   isOutside,
+  isOpen,
   isStoreTarget,
   showHint,
   step,
+  wallBetween,
   type Battle,
 } from '../game/session';
 
@@ -63,6 +65,40 @@ describe('DomiNations battle playable', () => {
     const s = run(createBattle(7), ROUND_SECONDS + 10);
     expect(s.deploys).toBeGreaterThan(3);
     expect(finished(s)).toBe(true);
+  });
+
+  it('no troop ever passes through a standing wall', () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const s = createBattle(seed);
+      let last = -10;
+      run(s, ROUND_SECONDS, (state) => {
+        const before = new Map(state.units.map((u) => [u.id, { x: u.x, y: u.y }]));
+        if (state.time - last > 0.9) {
+          last = state.time;
+          tap(state, { x: 140 + ((seed * 97 + state.time * 61) % 600), y: 60 + ((seed * 53 + state.time * 37) % 440) });
+        }
+        step(state, DT);
+        for (const u of state.units) {
+          const from = before.get(u.id);
+          const wall = from && wallBetween(state, from, u);
+          if (!from || !wall) continue;
+          const along = Math.hypot(u.x - wall.a.x, u.y - wall.a.y) / Math.hypot(wall.b.x - wall.a.x, wall.b.y - wall.a.y);
+          expect(along < 0.08 || along > 0.92, `crossed ${wall.key}`).toBe(true);
+        }
+      });
+    }
+  });
+
+  it('a squad that lands by the wall, away from the towers, has to break through it', () => {
+    const s = createBattle(5);
+    tap(s, { x: 200, y: 100 });
+    run(s, 25, (state) => {
+      state.idle = 0;
+    });
+    const broken = s.walls.filter((w) => !w.tower && isOpen(s, w));
+    expect(broken.length).toBeGreaterThan(0);
+    expect(s.targets.find((t) => t.kind === 'tower' && t.destroyedAt !== null)).toBeUndefined();
+    expect(s.targets.some((t) => t.kind !== 'tower' && t.hp < t.maxHp)).toBe(true);
   });
 
   it('troops always land in the open meadow: outside the walls and out of the woods', () => {

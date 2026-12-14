@@ -19,6 +19,10 @@ import {
   UNIT_KINDS,
   UNITS,
   VICTORY_DELAY,
+  WALL_HP,
+  WALL_LINE,
+  WALL_SECTION,
+  WALL_TOWERS,
   type TargetKind,
   type UnitKind,
 } from './config';
@@ -55,7 +59,10 @@ export type Unit = {
   hp: number;
   maxHp: number;
   target: string | null;
-  via: Point | null;
+  /** Waypoints through a gap in the wall, walked before heading for the target. */
+  route: Point[];
+  /** The wall section this unit is breaking, if a wall stopped it. */
+  wall: string | null;
   cooldown: number;
   attackAt: number;
   facing: 1 | -1;
@@ -94,6 +101,17 @@ export type Debris = {
   land: number;
   age: number;
 };
+export type WallSection = {
+  key: string;
+  a: Point;
+  b: Point;
+  hp: number;
+  maxHp: number;
+  /** A span that runs through a tower stands exactly as long as the tower. */
+  tower: string | null;
+  destroyedAt: number | null;
+  hitAt: number;
+};
 export type LootFly = { kind: 'gold' | 'food'; x: number; y: number; age: number };
 export type View = { left: number; top: number; right: number; bottom: number };
 
@@ -103,6 +121,7 @@ export type Battle = EffectsLayer & {
   elapsed: number;
   units: Unit[];
   targets: Target[];
+  walls: WallSection[];
   shots: Shot[];
   smoke: Smoke[];
   blasts: Blast[];
@@ -134,6 +153,12 @@ const CUE_GAP: Partial<Record<SoundCue, number>> = { hit: 0.11, whoosh: 0.09, co
 const ARROW_SPEED = 380;
 const BOLT_SPEED = 460;
 const SEPARATION = 13;
+/** Troops stop this far short of an intact wall; farther on its far side, so they show above it. */
+const WALL_CLEARANCE = 6;
+const WALL_CLEARANCE_BEHIND = 16;
+/** How much farther troops will walk to use a gap instead of breaking through. */
+const WALL_PENALTY = 90;
+const WALL_DEBRIS = ['#8d8a82', '#a9a397', '#bdb6a6', '#77726a', '#5f5a52'];
 const CORPSE_SECONDS = 1.3;
 export const BLAST_SECONDS = 1.6;
 export const DEBRIS_SECONDS = 2.2;
@@ -173,12 +198,38 @@ const createTargets = (): Target[] =>
     };
   });
 
+const lerp = (a: Point, b: Point, t: number): Point => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+
+const createWalls = (): WallSection[] => {
+  const walls: WallSection[] = [];
+  for (let i = 0; i < WALL_LINE.length - 1; i++) {
+    const a = WALL_LINE[i];
+    const b = WALL_LINE[i + 1];
+    const tower = WALL_TOWERS[i] ?? null;
+    const pieces = tower ? 1 : Math.max(1, Math.round(Math.hypot(b.x - a.x, b.y - a.y) / WALL_SECTION));
+    for (let k = 0; k < pieces; k++) {
+      walls.push({
+        key: `wall-${walls.length}`,
+        a: lerp(a, b, k / pieces),
+        b: lerp(a, b, (k + 1) / pieces),
+        hp: WALL_HP,
+        maxHp: WALL_HP,
+        tower,
+        destroyedAt: null,
+        hitAt: -1,
+      });
+    }
+  }
+  return walls;
+};
+
 export const createBattle = (seed: number): Battle => ({
   phase: 'playing',
   time: 0,
   elapsed: 0,
   units: [],
   targets: createTargets(),
+  walls: createWalls(),
   shots: [],
   smoke: [],
   blasts: [],
@@ -344,7 +395,8 @@ export const deploy = (s: Battle, at: Point, auto = false) => {
       hp: spec.hp,
       maxHp: spec.hp,
       target: null,
-      via: null,
+      route: [],
+      wall: null,
       cooldown: s.random.between(0.1, 0.4),
       attackAt: -1,
       facing: 1,
@@ -458,33 +510,155 @@ const damage = (s: Battle, t: Target, amount: number) => {
   else grantLoot(s, t, dealt / t.maxHp);
 };
 
+const targetOf = (s: Battle, key: string | null) => s.targets.find((t) => t.key === key) ?? null;
+const wallOf = (s: Battle, key: string | null) => s.walls.find((w) => w.key === key) ?? null;
+
+export const isOpen = (s: Battle, w: WallSection) =>
+  w.tower ? targetOf(s, w.tower)?.destroyedAt !== null : w.destroyedAt !== null;
+
+const cross = (o: Point, a: Point, b: Point) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+
+/** The first standing wall section the straight line from `p` to `q` would pass through. */
+export const wallBetween = (s: Battle, p: Point, q: Point, ignoreTower?: string) =>
+  s.walls.find(
+    (w) =>
+      w.tower !== (ignoreTower ?? '') &&
+      cross(w.a, w.b, p) * cross(w.a, w.b, q) < 0 &&
+      cross(p, q, w.a) * cross(p, q, w.b) <= 0 &&
+      !isOpen(s, w),
+  ) ?? null;
+
+/** Ways through the wall: just outside and just inside every open section. */
+const gapsOf = (s: Battle) =>
+  s.walls
+    .filter((w) => isOpen(s, w))
+    .map((w) => {
+      const length = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y) || 1;
+      const out = { x: -(w.b.y - w.a.y) / length, y: (w.b.x - w.a.x) / length };
+      const mid = lerp(w.a, w.b, 0.5);
+      return { outside: { x: mid.x + out.x * 18, y: mid.y + out.y * 18 }, inside: { x: mid.x - out.x * 18, y: mid.y - out.y * 18 } };
+    });
+
+/**
+ * The nearest building, counting the walk: through a gap if there is one nearby, otherwise
+ * straight at the wall to break it. Archers in range simply shoot over it.
+ */
 const pickTarget = (s: Battle, u: Unit) => {
-  const outside = isOutside(u);
-  const breaches = s.targets.filter((t) => t.kind === 'tower' && t.destroyedAt !== null).map((t) => t.anchor);
+  const spec = UNITS[u.kind];
+  const gaps = gapsOf(s);
   let best: Target | null = null;
-  let via: Point | null = null;
-  let bestDistance = Infinity;
+  let route: Point[] = [];
+  let bestCost = Infinity;
   for (const t of s.targets) {
     if (t.destroyedAt !== null) continue;
-    if (t.kind === 'tower' || !outside) {
-      const d = distance(u, t.anchor);
-      if (d < bestDistance) [best, via, bestDistance] = [t, null, d];
-      continue;
+    const direct = distance(u, t.anchor);
+    let cost = direct;
+    let path: Point[] = [];
+    const overWall = spec.ranged && direct <= t.radius + spec.range;
+    if (!overWall && wallBetween(s, u, t.anchor, t.key)) {
+      cost = direct + WALL_PENALTY;
+      for (const g of gaps) {
+        const walk = distance(u, g.outside) + distance(g.outside, g.inside) + distance(g.inside, t.anchor);
+        if (walk < cost && !wallBetween(s, u, g.outside) && !wallBetween(s, g.inside, t.anchor, t.key)) {
+          [cost, path] = [walk, [g.outside, g.inside]];
+        }
+      }
     }
-    for (const b of breaches) {
-      const d = distance(u, b) + distance(b, t.anchor);
-      if (d < bestDistance) [best, via, bestDistance] = [t, b, d];
-    }
+    if (cost < bestCost) [best, route, bestCost] = [t, path, cost];
   }
   u.target = best?.key ?? null;
-  u.via = via;
+  u.route = route;
 };
 
-const targetOf = (s: Battle, key: string | null) => s.targets.find((t) => t.key === key) ?? null;
+const damageWall = (s: Battle, w: WallSection, amount: number) => {
+  if (w.destroyedAt !== null) return;
+  w.hp -= amount;
+  w.hitAt = s.time;
+  if (w.hp > 0) return;
+  w.hp = 0;
+  w.destroyedAt = s.time;
+  const mid = lerp(w.a, w.b, 0.5);
+  s.blasts.push({ x: mid.x, y: mid.y - 22, ground: mid.y, size: 24, age: 0.3, seed: s.random.between(0, 1000) });
+  for (let i = 0; i < 12; i++) {
+    const along = lerp(w.a, w.b, s.random.between(0.1, 0.9));
+    s.debris.push({
+      x: along.x,
+      y: along.y - s.random.between(14, 30),
+      vx: s.random.between(-70, 70),
+      vy: -s.random.between(90, 200),
+      angle: s.random.between(0, Math.PI),
+      spin: s.random.between(-12, 12),
+      size: s.random.between(1.6, 3),
+      color: WALL_DEBRIS[s.random.integer(0, WALL_DEBRIS.length)],
+      land: along.y + s.random.between(-8, 8),
+      age: 0,
+    });
+  }
+  s.shake = Math.max(s.shake, 0.2);
+  cue(s, 'boom');
+};
+
+const hitKey = (s: Battle, key: string, amount: number) => {
+  const t = targetOf(s, key);
+  if (t) damage(s, t, amount);
+  const w = wallOf(s, key);
+  if (w) damageWall(s, w, amount);
+};
+
+/** Swings or looses at whatever stands at `aim`: a building or a wall section. */
+const attack = (s: Battle, u: Unit, key: string, aim: Point) => {
+  const spec = UNITS[u.kind];
+  u.facing = aim.x >= u.x ? 1 : -1;
+  if (u.cooldown > 0) return;
+  u.cooldown = spec.cooldown * s.random.between(0.85, 1.15);
+  u.attackAt = s.time;
+  if (spec.ranged) {
+    const from = { x: u.x, y: u.y - (u.kind === 'rider' ? 30 : 18) };
+    const d = distance(from, aim);
+    s.shots.push({
+      x0: from.x, y0: from.y, x1: aim.x, y1: aim.y, age: 0,
+      duration: d / (u.kind === 'rider' ? BOLT_SPEED : ARROW_SPEED),
+      arc: u.kind === 'rider' ? d * 0.06 : d * 0.2,
+      hostile: false, targetKey: key, damage: spec.damage,
+    });
+    cue(s, 'whoosh');
+    return;
+  }
+  hitKey(s, key, spec.damage);
+  spawnBurst(s, s.random, (u.x + aim.x) / 2, (u.y + aim.y) / 2 - 6, '#fff3c2', { count: 4, speed: 80, size: 2, lifetime: 0.25 });
+  cue(s, 'hit');
+};
+
+/** How far a point stands behind (above, on screen) a wall section's line, if it is within its span. */
+const behindBy = (w: WallSection, p: Point) => {
+  if (p.x < Math.min(w.a.x, w.b.x) || p.x > Math.max(w.a.x, w.b.x)) return null;
+  return w.a.y + ((w.b.y - w.a.y) * (p.x - w.a.x)) / (w.b.x - w.a.x || 1) - p.y;
+};
+
+/** A standing section the troop, coming from behind it, would walk too close to. */
+const wallAhead = (s: Battle, from: Point, to: Point) =>
+  s.walls.find((w) => {
+    const now = behindBy(w, from);
+    const next = behindBy(w, to);
+    return now !== null && next !== null && now > 0 && next < WALL_CLEARANCE_BEHIND && next < now && !isOpen(s, w);
+  }) ?? null;
+
+const wallAim = (u: Unit, w: WallSection): Point => {
+  const dx = w.b.x - w.a.x;
+  const dy = w.b.y - w.a.y;
+  const t = Math.max(0.1, Math.min(0.9, ((u.x - w.a.x) * dx + (u.y - w.a.y) * dy) / (dx * dx + dy * dy || 1)));
+  const on = lerp(w.a, w.b, t);
+  return { x: on.x, y: on.y - 16 };
+};
 
 const stepUnit = (s: Battle, u: Unit, dt: number) => {
   const spec = UNITS[u.kind];
   u.cooldown -= dt;
+  const breaking = wallOf(s, u.wall);
+  if (breaking && isOpen(s, breaking)) {
+    u.wall = null;
+    u.target = null;
+  }
   let t = targetOf(s, u.target);
   if (!t || t.destroyedAt !== null) {
     pickTarget(s, u);
@@ -493,37 +667,16 @@ const stepUnit = (s: Battle, u: Unit, dt: number) => {
   u.moving = false;
   if (!t || s.centerDownAt !== null) return;
   const reach = t.radius + spec.range;
-  const toTarget = distance(u, t.anchor);
-  if (!u.via && toTarget <= reach + 3) {
-    u.facing = t.anchor.x >= u.x ? 1 : -1;
-    if (u.cooldown > 0) return;
-    u.cooldown = spec.cooldown * s.random.between(0.85, 1.15);
-    u.attackAt = s.time;
+  const inReach = distance(u, t.anchor) <= reach + 3 && (spec.ranged || !wallBetween(s, u, t.anchor, t.key));
+  if (!u.route.length && inReach) {
     const aim = { x: t.anchor.x + s.random.between(-t.radius, t.radius) * 0.5, y: t.anchor.y - t.rect.h * 0.18 };
-    if (spec.ranged) {
-      const from = { x: u.x, y: u.y - (u.kind === 'rider' ? 30 : 18) };
-      const d = distance(from, aim);
-      s.shots.push({
-        x0: from.x, y0: from.y, x1: aim.x, y1: aim.y, age: 0,
-        duration: d / (u.kind === 'rider' ? BOLT_SPEED : ARROW_SPEED),
-        arc: u.kind === 'rider' ? d * 0.06 : d * 0.2,
-        hostile: false, targetKey: t.key, damage: spec.damage,
-      });
-      cue(s, 'whoosh');
-    } else {
-      damage(s, t, spec.damage);
-      spawnBurst(s, s.random, (u.x + aim.x) / 2, (u.y + aim.y) / 2 - 6, '#fff3c2', { count: 4, speed: 80, size: 2, lifetime: 0.25 });
-      cue(s, 'hit');
-    }
+    attack(s, u, t.key, aim);
     return;
   }
   let goal: Point;
-  if (u.via) {
-    goal = u.via;
-    if (distance(u, goal) < 10) {
-      u.via = null;
-      goal = t.anchor;
-    }
+  if (u.route.length && distance(u, u.route[0]) < 9) u.route.shift();
+  if (u.route.length) {
+    goal = u.route[0];
   } else {
     const angle = Math.atan2(u.y - t.anchor.y, u.x - t.anchor.x) + u.spread * 0.9;
     const stand = t.radius + Math.max(4, spec.range * 0.85);
@@ -534,6 +687,19 @@ const stepUnit = (s: Battle, u: Unit, dt: number) => {
   const d = Math.hypot(dx, dy);
   if (d < 0.5) return;
   const stride = Math.min(d, spec.speed * dt);
+  const ahead = { x: u.x + (dx / d) * (stride + WALL_CLEARANCE), y: u.y + (dy / d) * (stride + WALL_CLEARANCE) };
+  const next = { x: u.x + (dx / d) * stride, y: u.y + (dy / d) * stride };
+  const wall = wallBetween(s, u, ahead) ?? wallAhead(s, u, next);
+  if (wall) {
+    const tower = wall.tower ? targetOf(s, wall.tower) : null;
+    if (tower) {
+      attack(s, u, tower.key, { x: tower.anchor.x, y: tower.anchor.y - tower.rect.h * 0.18 });
+    } else {
+      u.wall = wall.key;
+      attack(s, u, wall.key, wallAim(u, wall));
+    }
+    return;
+  }
   u.x += (dx / d) * stride;
   u.y += (dy / d) * stride;
   u.moving = true;
@@ -601,21 +767,24 @@ const stepShots = (s: Battle, dt: number) => {
         if (u.hp <= 0) u.diedAt = s.time;
       }
     } else {
-      const t = targetOf(s, shot.targetKey ?? null);
-      if (t) damage(s, t, shot.damage);
+      if (shot.targetKey) hitKey(s, shot.targetKey, shot.damage);
       spawnBurst(s, s.random, shot.x1, shot.y1, '#d8c19a', { count: 3, speed: 50, size: 2, lifetime: 0.3 });
     }
   }
   s.shots = s.shots.filter((shot) => shot.age < shot.duration);
 };
 
+const FIRES: Record<TargetKind, number> = { center: 5, market: 3, farm: 3, house: 2, tower: 2 };
+
+/** Where a building burns: spots scattered across its roof, fixed per building. */
 export const firePoints = (t: Target): Point[] => {
-  const count = t.kind === 'center' ? 3 : t.kind === 'market' ? 2 : 1;
+  const count = FIRES[t.kind];
   const points: Point[] = [];
   for (let i = 0; i < count; i++) {
-    const across = count === 1 ? 0.5 : 0.25 + (0.5 * i) / (count - 1);
-    const lift = t.kind === 'tower' ? 0.3 : t.kind === 'center' ? 0.38 + 0.12 * Math.sin(i * 2.1) : 0.42;
-    points.push({ x: t.rect.x + t.rect.w * across, y: t.rect.y + t.rect.h * lift });
+    const across = count === 1 ? 0.5 : 0.22 + (0.56 * i) / (count - 1);
+    const jitter = Math.sin((i + 1) * 12.9898 + t.rect.x * 0.7) * 0.5;
+    const lift = (t.kind === 'tower' ? 0.28 : 0.36) + 0.1 * jitter;
+    points.push({ x: t.rect.x + t.rect.w * (across + jitter * 0.08), y: t.rect.y + t.rect.h * lift });
   }
   return points;
 };
@@ -709,7 +878,11 @@ export const step = (s: Battle, dt: number) => {
   }
   const alive = aliveUnits(s);
   alive.forEach((u) => stepUnit(s, u, dt));
+  const before = alive.map((u) => ({ x: u.x, y: u.y }));
   separate(alive);
+  alive.forEach((u, i) => {
+    if (wallBetween(s, before[i], u)) Object.assign(u, before[i]);
+  });
   stepDefenses(s, dt);
   stepShots(s, dt);
   s.units = s.units.filter((u) => u.diedAt === null || s.time - u.diedAt < CORPSE_SECONDS);

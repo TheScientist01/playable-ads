@@ -17,6 +17,8 @@ import infantryB from './assets/troop-infantry-b.webp';
 import riderA from './assets/troop-rider-a.webp';
 import riderB from './assets/troop-rider-b.webp';
 import riderC from './assets/troop-rider-c.webp';
+import wallCutout from './assets/wall-cutout.webp';
+import wallRubble from './assets/wall-rubble.webp';
 import { STAGE } from './game/config';
 import { createRenderer } from './game/render/create-renderer';
 import { createBattle, handlePointer, isStoreTarget, startBattle, step, type Battle } from './game/session';
@@ -51,6 +53,8 @@ const boot = async () => {
   const images = await loadImages({
     battlefield,
     ruins,
+    wallRubble,
+    wallCutout,
     logo,
     cardInfantry,
     cardArcher,
@@ -74,6 +78,8 @@ const boot = async () => {
     art: {
       battlefield: images.battlefield,
       ruins: images.ruins,
+      wallRubble: images.wallRubble,
+      wallCutout: images.wallCutout,
       logo: images.logo,
       troops: {
         infantry: [
@@ -87,9 +93,9 @@ const boot = async () => {
           { image: images.archerC, facesRight: true },
         ],
         rider: [
-          { image: images.riderA, facesRight: true },
-          { image: images.riderB, facesRight: true },
-          { image: images.riderC, facesRight: true },
+          { image: images.riderA, facesRight: true, hip: 0.77 },
+          { image: images.riderB, facesRight: true, hip: 0.79 },
+          { image: images.riderC, facesRight: true, hip: 0.69 },
         ],
       },
       cards: { infantry: images.cardInfantry, archer: images.cardArcher, rider: images.cardRider },

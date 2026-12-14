@@ -17,6 +17,7 @@ import {
   drawShots,
   drawSmoke,
   drawUnits,
+  drawWallRubble,
 } from './world';
 
 const FLOATERS = { fontFamily: SERIF, stroke: INK, strokeWidth: 5, rise: 46 };
@@ -31,6 +32,7 @@ export const createRenderer = () => (c: CanvasRenderingContext2D, s: Battle, inp
   }
   drawBattlefield(c, art.battlefield, s.view);
   drawRuins(c, s, art.ruins);
+  drawWallRubble(c, s, art.wallRubble);
   drawFires(c, s);
   drawUnits(c, s, art);
   drawDebris(c, s);

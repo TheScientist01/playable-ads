@@ -1,10 +1,13 @@
 import type { UnitKind } from '../config';
 
-export type Sprite = { image: HTMLImageElement | undefined; facesRight: boolean };
+/** `hip`: where a mount's legs start, as a share of the sprite's height (riders only). */
+export type Sprite = { image: HTMLImageElement | undefined; facesRight: boolean; hip?: number };
 
 export type BattleArt = {
   battlefield?: HTMLImageElement;
   ruins?: HTMLImageElement;
+  wallRubble?: HTMLImageElement;
+  wallCutout?: HTMLImageElement;
   logo?: HTMLImageElement;
   troops: Record<UnitKind, readonly Sprite[]>;
   cards: Record<UnitKind, HTMLImageElement | undefined>;
