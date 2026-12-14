@@ -19,12 +19,16 @@ and the battle stays paused until the phone is turned. Inside an MRAID ad
 container it also asks the container to lock landscape. Tap the meadow to
 send a squad of infantry, archers or riders, which marches out in file, or hold
 a finger down to keep troops coming. Break an archer tower and push through the
-breach, where a hidden trap waits, to destroy the Town Center. The walls hold:
+breach, where a hidden trap waits ("Spike Trap!", "Caltrops!", leaving a pit),
+to destroy the Town Center. The walls hold:
 troops either hack through a section or walk round to a gap, and archers shoot
 over them. Damaged buildings burn; a destroyed one goes up in a starburst and
-leaves a patch of rubble. Loot flies into the counters and the five battle
-badges fill as destruction rises. Banners mark the fall of every gold building
-and of the Town Center, after which End Battle turns into Return Home. A viewer
+leaves a patch of rubble. Loot flies into the counters. Each star earned (50%,
+75% and 100% damage, Town Center, Quick Victory) pops out of the blast as its
+medal over a dark banner naming it, then flies down to the badges by the
+Destruction readout; the Town Center banner adds the defender's Peace Treaty
+line, and a banner marks the fall of every gold building. Once the Town Center
+falls, End Battle turns into Return Home. A viewer
 who never taps still sees squads march in on their own. A win or timeout opens the result
 card with a Backpack reward of 250 Crowns. The reward is display only: it does
 not sign in, grant or persist an item, or contact a service. After the card

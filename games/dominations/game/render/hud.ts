@@ -1,8 +1,10 @@
 import { roundRectPath } from '../../../../runtime/canvas-text';
 import { drawHintRibbon, drawTapHint } from '../../../../runtime/tutorial-hand';
-import { ENEMY, ROUND_SECONDS, STAGE, UNIT_KINDS, VICTORY_DELAY } from '../config';
+import { BANNER, BANNER_ORDER, ENEMY, ROUND_SECONDS, STAGE, UNIT_KINDS } from '../config';
 import {
   availableLoot,
+  badgeLanding,
+  bannerHold,
   cardRect,
   destruction,
   endButton,
@@ -15,7 +17,23 @@ import {
   type Battle,
 } from '../session';
 
-import { CREAM, formatNumber, INK, LABEL_GOLD, SERIF, text, type RenderInput } from './art';
+import {
+  BADGE_ICON,
+  CREAM,
+  drawIcon,
+  formatNumber,
+  INK,
+  LABEL_GOLD,
+  SERIF,
+  text,
+  VICTORY_ICON,
+  type BattleArt,
+  type BattleCopy,
+  type RenderInput,
+} from './art';
+import { hash } from './world';
+
+import type { Point } from '../../../../runtime/types';
 
 const LOOT_CAPACITY = { gold: 16000, food: 11000 };
 
@@ -115,58 +133,22 @@ const drawEnemy = (c: CanvasRenderingContext2D, s: Battle, { art, copy }: Render
   icon(c, art.icons.food, right - 12, 133, 26);
 };
 
-const BADGE_COLORS = ['#c9402f', '#3e8fe0', '#d9a83a', '#d9a83a', '#d9a83a'];
+const BADGE_SLOT = { x: 16, gap: 31, y: 98, size: 30 };
 
-/** The five DomiNations battle badges: Town Center, Quick Victory, 50%, 75%, 100%. */
-export const drawBadge = (c: CanvasRenderingContext2D, x: number, y: number, r: number, index: number, earned: boolean, pop = 1) => {
-  c.save();
-  c.translate(x, y);
-  c.scale(pop, pop);
-  c.beginPath();
-  c.arc(0, 0, r, 0, Math.PI * 2);
-  const gradient = c.createRadialGradient(-r * 0.3, -r * 0.4, 0, 0, 0, r);
-  gradient.addColorStop(0, earned ? '#fff1b8' : '#6d665c');
-  gradient.addColorStop(0.55, earned ? '#e7b84a' : '#4a443d');
-  gradient.addColorStop(1, earned ? '#8f5a14' : '#2c2823');
-  c.fillStyle = gradient;
-  c.fill();
-  c.lineWidth = Math.max(1.5, r * 0.14);
-  c.strokeStyle = INK;
-  c.stroke();
-  c.beginPath();
-  c.arc(0, 0, r * 0.66, 0, Math.PI * 2);
-  c.fillStyle = earned ? BADGE_COLORS[index] : '#3a352f';
-  c.fill();
-  c.fillStyle = earned ? CREAM : '#77706a';
-  c.strokeStyle = earned ? CREAM : '#77706a';
-  if (index === 0) {
-    c.beginPath();
-    c.moveTo(-r * 0.36, r * 0.32);
-    c.lineTo(-r * 0.36, -r * 0.08);
-    c.lineTo(0, -r * 0.38);
-    c.lineTo(r * 0.36, -r * 0.08);
-    c.lineTo(r * 0.36, r * 0.32);
-    c.closePath();
-    c.fill();
-  } else if (index === 1) {
-    c.lineWidth = r * 0.12;
-    c.beginPath();
-    c.arc(0, 0, r * 0.38, 0, Math.PI * 2);
-    c.moveTo(0, 0);
-    c.lineTo(0, -r * 0.28);
-    c.moveTo(0, 0);
-    c.lineTo(r * 0.2, r * 0.08);
-    c.stroke();
-  } else {
-    c.font = `700 ${r * (index === 4 ? 0.48 : 0.56)}px ${SERIF}`;
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    c.fillText(['', '', '50', '75', '100'][index], 0, r * 0.04);
-  }
-  c.restore();
-};
+/** Earned badges in the order they were won, which is the order their medals land, filling slots from the left. */
+const earnedOrder = (s: Battle) =>
+  [0, 1, 2, 3, 4]
+    .filter((index) => s.badges[index] !== null)
+    .sort((a, b) => (s.badges[a] ?? 0) - (s.badges[b] ?? 0) || BANNER_ORDER.indexOf(a) - BANNER_ORDER.indexOf(b));
 
-const drawDestruction = (c: CanvasRenderingContext2D, s: Battle, { copy }: RenderInput) => {
+const slotPoint = (s: Battle, slot: number): Point => ({
+  x: hudLeft(s) + BADGE_SLOT.x + slot * BADGE_SLOT.gap,
+  y: trayTop(s) + BADGE_SLOT.y,
+});
+
+const LANDING_FLASH = 0.35;
+
+const drawDestruction = (c: CanvasRenderingContext2D, s: Battle, { art, copy }: RenderInput) => {
   const top = trayTop(s);
   const gold = c.createLinearGradient(0, top + 20, 0, top + 54);
   gold.addColorStop(0, '#fff3b0');
@@ -174,9 +156,18 @@ const drawDestruction = (c: CanvasRenderingContext2D, s: Battle, { copy }: Rende
   const x = hudLeft(s);
   text(c, `${destruction(s)}%`, x + 2, top + 38, { size: 36, fill: gold });
   text(c, copy.destruction, x + 2, top + 68, { size: 15, italic: true, fill: LABEL_GOLD });
-  s.badges.forEach((earned, index) => {
-    const pop = earned === null ? 1 : 1 + 0.5 * Math.max(0, 1 - (s.time - earned) / 0.35);
-    drawBadge(c, x + 16 + index * 31, top + 98, 13, index, earned !== null, pop);
+  for (let slot = 0; slot < 5; slot++) {
+    const p = slotPoint(s, slot);
+    drawIcon(c, art.victoryIcons, VICTORY_ICON.empty, p.x, p.y, BADGE_SLOT.size * 0.9);
+  }
+  earnedOrder(s).forEach((badge, slot) => {
+    const landed = badgeLanding(s, badge);
+    if (landed === null || s.time < landed) return;
+    const age = s.time - landed;
+    const p = slotPoint(s, slot);
+    const flash = clamp01(1 - age / LANDING_FLASH);
+    if (flash > 0) glow(c, p.x, p.y, BADGE_SLOT.size * (0.8 + flash), flash);
+    drawIcon(c, art.victoryIcons, BADGE_ICON[badge], p.x, p.y, BADGE_SLOT.size * (1 + 0.5 * flash));
   });
 };
 
@@ -239,7 +230,7 @@ export const HINT_STYLE = {
 };
 
 const drawHint = (c: CanvasRenderingContext2D, s: Battle, { copy }: RenderInput) => {
-  if (!showHint(s)) return;
+  if (!showHint(s) || s.banners.some((b) => s.time >= b.at && s.time < b.at + bannerHold(b))) return;
   const point = hintPoint(s);
   const ribbonX = Math.max(HINT_STYLE.maxWidth / 2 + 10, Math.min(STAGE.width - HINT_STYLE.maxWidth / 2 - 10, point.x));
   if (!introVisible(s)) drawHintRibbon(c, s.deploys ? copy.hintMore : copy.hintDeploy, { x: ribbonX, y: point.y - 92 }, HINT_STYLE);
@@ -257,63 +248,135 @@ export const drawHud = (c: CanvasRenderingContext2D, s: Battle, input: RenderInp
   drawHint(c, s, input);
 };
 
-const BANNER_SECONDS: Record<Banner['kind'], number> = { center: VICTORY_DELAY, gold: 2.2 };
 const clamp01 = (t: number) => Math.max(0, Math.min(1, t));
+const easeOutBack = (t: number) => 1 + 2.7 * Math.pow(t - 1, 3) + 1.7 * Math.pow(t - 1, 2);
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
-/** A dark band across the screen, fading out toward both edges, with thin gold rules. */
-const band = (c: CanvasRenderingContext2D, s: Battle, y: number, h: number) => {
+/** A white-gold bloom, the light the game's medals pop out of. */
+const glow = (c: CanvasRenderingContext2D, x: number, y: number, r: number, alpha: number) => {
+  const gradient = c.createRadialGradient(x, y, 0, x, y, r);
+  gradient.addColorStop(0, `rgba(255, 255, 240, ${alpha})`);
+  gradient.addColorStop(0.35, `rgba(255, 226, 130, ${alpha * 0.7})`);
+  gradient.addColorStop(1, 'rgba(255, 190, 60, 0)');
+  c.fillStyle = gradient;
+  c.beginPath();
+  c.arc(x, y, r, 0, Math.PI * 2);
+  c.fill();
+};
+
+/** A four-pointed glint, the gold glitter that rains around a new medal. */
+const glint = (c: CanvasRenderingContext2D, x: number, y: number, r: number, alpha: number) => {
+  c.globalAlpha = alpha;
+  c.fillStyle = '#fff6c4';
+  c.beginPath();
+  for (let k = 0; k < 8; k++) {
+    const angle = (k * Math.PI) / 4;
+    const reach = k % 2 ? r * 0.28 : r;
+    c.lineTo(x + Math.cos(angle) * reach, y + Math.sin(angle) * reach);
+  }
+  c.closePath();
+  c.fill();
+  c.globalAlpha = alpha * 0.8;
+  c.fillStyle = '#ffd34a';
+  c.beginPath();
+  c.arc(x, y, r * 0.3, 0, Math.PI * 2);
+  c.fill();
+};
+
+const BAND = { height: 28, line: 21, size: 18, fade: 0.12, out: 0.2 };
+const MEDAL = { size: 74, gap: 68, pop: 0.45, glitter: 18, glitterSeconds: 1.5 };
+const BADGE_LABEL = ['starCenter', 'starQuick', 'star50', 'star75', 'star100'] as const;
+
+const bandY = (s: Battle) => Math.min(STAGE.height * 0.66, trayTop(s) - 22);
+
+/** The game's banner: a dark strip across the screen for the last line, the lines above it over a softer shade. */
+const drawBand = (c: CanvasRenderingContext2D, s: Battle, lines: string[]) => {
   const { left, right } = s.view;
-  const shade = c.createLinearGradient(left, 0, right, 0);
-  shade.addColorStop(0, 'rgba(12, 8, 4, 0)');
-  shade.addColorStop(0.25, 'rgba(12, 8, 4, 0.74)');
-  shade.addColorStop(0.75, 'rgba(12, 8, 4, 0.74)');
-  shade.addColorStop(1, 'rgba(12, 8, 4, 0)');
-  c.fillStyle = shade;
-  c.fillRect(left, y - h / 2, right - left, h);
-  const rule = c.createLinearGradient(left, 0, right, 0);
-  rule.addColorStop(0, 'rgba(230, 184, 90, 0)');
-  rule.addColorStop(0.5, 'rgba(240, 200, 110, 0.9)');
-  rule.addColorStop(1, 'rgba(230, 184, 90, 0)');
-  c.fillStyle = rule;
-  c.fillRect(left, y - h / 2, right - left, 2);
-  c.fillRect(left, y + h / 2 - 2, right - left, 2);
+  const y = bandY(s);
+  const top = y - BAND.height / 2;
+  if (lines.length > 1) {
+    const reach = (lines.length - 1) * BAND.line + 10;
+    const shade = c.createLinearGradient(0, top - reach, 0, top);
+    shade.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    shade.addColorStop(1, 'rgba(0, 0, 0, 0.32)');
+    c.fillStyle = shade;
+    c.fillRect(left, top - reach, right - left, reach);
+  }
+  c.fillStyle = 'rgba(0, 0, 0, 0.58)';
+  c.fillRect(left, top, right - left, BAND.height);
+  lines.forEach((line, i) => {
+    const lineY = y - (lines.length - 1 - i) * BAND.line - (i < lines.length - 1 ? 4 : 0);
+    text(c, line, STAGE.width / 2, lineY, { size: BAND.size, fill: '#ffffff', stroke: 0.12, align: 'center', maxWidth: 640 });
+  });
 };
 
-const titleGold = (c: CanvasRenderingContext2D, top: number, bottom: number) => {
-  const gradient = c.createLinearGradient(0, top, 0, bottom);
-  gradient.addColorStop(0, '#fff3b0');
-  gradient.addColorStop(1, '#e2a628');
-  return gradient;
-};
+const bannerLines = (banner: Banner, copy: BattleCopy) =>
+  banner.kind === 'gold'
+    ? [copy.bannerGold]
+    : [
+        ...banner.badges.map((badge) => copy[BADGE_LABEL[badge]]),
+        ...(banner.badges.includes(0) ? [copy.bannerTreaty.replace('{name}', ENEMY.name)] : []),
+      ];
 
-/** The game's mid-raid callouts: the Town Center falling, and the bonus for every gold building. */
-export const drawBanners = (c: CanvasRenderingContext2D, s: Battle, { copy }: RenderInput) => {
-  for (const banner of s.banners) {
-    const age = s.time - banner.at;
-    const life = BANNER_SECONDS[banner.kind];
-    if (age > life) continue;
-    const pop = 0.8 + 0.2 * clamp01(age / 0.18);
-    const x = STAGE.width / 2;
-    c.save();
-    c.globalAlpha = clamp01(age / 0.15) * clamp01((life - age) / 0.3);
-    if (banner.kind === 'center') {
-      const y = STAGE.height * 0.42;
-      band(c, s, y, 132);
-      text(c, copy.bannerDamage.replace('{percent}', String(banner.percent)), x, y - 46, {
-        size: 17,
-        italic: true,
-        align: 'center',
-        fill: LABEL_GOLD,
-      });
-      const ring = 1 + 0.35 * Math.max(0, 1 - age / 0.3);
-      drawBadge(c, x, y - 6, 22 * pop, 0, true, ring);
-      text(c, copy.bannerCenter, x, y + 38, { size: 31 * pop, align: 'center', fill: titleGold(c, y + 22, y + 54), maxWidth: 560 });
+/** Each medal pops out of the blast in a burst of light, settles above the banner's lines, then flies down to its badge slot. */
+const drawMedals = (c: CanvasRenderingContext2D, s: Battle, banner: Extract<Banner, { kind: 'stars' }>, art: BattleArt) => {
+  const age = s.time - banner.at;
+  const order = earnedOrder(s);
+  const lines = banner.badges.length + (banner.badges.includes(0) ? 1 : 0);
+  const ceiling = bandY(s) - BAND.height / 2 - (lines - 1) * BAND.line - MEDAL.size / 2 - 8;
+  banner.badges.forEach((badge, i) => {
+    const spread = (i - (banner.badges.length - 1) / 2) * MEDAL.gap;
+    const home = { x: STAGE.width / 2 + spread, y: Math.max(s.view.top + 60, ceiling) };
+    let { x, y } = home;
+    let size = MEDAL.size;
+    if (age < MEDAL.pop) {
+      const t = age / MEDAL.pop;
+      x = lerp(banner.from.x, home.x, 1 - Math.pow(1 - t, 3));
+      y = lerp(banner.from.y, home.y, 1 - Math.pow(1 - t, 3));
+      size *= Math.max(0, easeOutBack(t));
+    } else if (age < BANNER.stars) {
+      y += Math.sin((age - MEDAL.pop) * 3.2 + i) * 2;
     } else {
-      const y = 150;
-      band(c, s, y, 70);
-      text(c, copy.bannerBonus, x, y - 14, { size: 24 * pop, align: 'center', fill: titleGold(c, y - 28, y), maxWidth: 400 });
-      text(c, copy.bannerGold, x, y + 15, { size: 19 * pop, align: 'center', maxWidth: 520 });
+      const t = (age - BANNER.stars) / BANNER.flight;
+      const slot = slotPoint(s, Math.max(0, order.indexOf(badge)));
+      x = lerp(home.x, slot.x, t * t);
+      y = lerp(home.y, slot.y, t * t) - Math.sin(Math.PI * t) * 36;
+      size = lerp(MEDAL.size, BADGE_SLOT.size, t * t);
+    }
+    c.save();
+    glow(c, x, y, size * (1.6 - 0.6 * clamp01(age / 0.6)), 0.25 + 0.7 * clamp01(1 - age / 0.6));
+    for (let k = 0; k < MEDAL.glitter; k++) {
+      const life = (age - (k % 3) * 0.12) / MEDAL.glitterSeconds;
+      if (life < 0 || life > 1) continue;
+      const angle = hash(badge * 31 + k * 7.3) * Math.PI * 2;
+      const reach = MEDAL.size * (0.3 + 1.1 * hash(k * 3.9 + badge)) * (1 - Math.pow(1 - life, 2));
+      const gx = home.x + Math.cos(angle) * reach;
+      const gy = home.y + Math.sin(angle) * reach * 0.8 + life * life * 40;
+      glint(c, gx, gy, 3 + 4 * hash(k * 1.7), (1 - life) * (0.6 + 0.4 * Math.sin(age * 22 + k)));
+    }
+    c.globalAlpha = 1;
+    drawIcon(c, art.victoryIcons, BADGE_ICON[badge], x, y, size);
+    if (age > MEDAL.pop && age < BANNER.stars) {
+      const cycle = ((age - MEDAL.pop) * 0.9 + i * 0.37) % 1;
+      const angle = hash(Math.floor((age - MEDAL.pop) * 0.9) + badge * 13) * Math.PI * 2;
+      glint(c, x + Math.cos(angle) * size * 0.34, y + Math.sin(angle) * size * 0.3, 7 * Math.sin(Math.PI * cycle), Math.sin(Math.PI * cycle));
     }
     c.restore();
+  });
+};
+
+/** Mid-raid banners: the stars a blast just earned (with the Peace Treaty line when the Town Center falls) and the gold bonus. */
+export const drawBanners = (c: CanvasRenderingContext2D, s: Battle, { art, copy }: RenderInput) => {
+  for (const banner of s.banners) {
+    const age = s.time - banner.at;
+    const hold = bannerHold(banner);
+    if (age < 0 || age > hold + BANNER.flight) continue;
+    if (age < hold) {
+      c.save();
+      c.globalAlpha = clamp01(age / BAND.fade) * clamp01((hold - age) / BAND.out);
+      drawBand(c, s, bannerLines(banner, copy));
+      c.restore();
+    }
+    if (banner.kind === 'stars') drawMedals(c, s, banner, art);
   }
 };

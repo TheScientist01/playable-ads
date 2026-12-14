@@ -2,6 +2,8 @@ import { spawnBurst, spawnFloater, stepEffectsLayer, type EffectsLayer } from '.
 import { createRandom, type Random } from '../../../runtime/random';
 import {
   AUTO_DEPLOY_AFTER,
+  BANNER,
+  BANNER_ORDER,
   BUILDING,
   DEFEAT_DELAY,
   DEFENSE,
@@ -22,7 +24,7 @@ import {
   TRAY_HEIGHT,
   UNIT_KINDS,
   UNITS,
-  VICTORY_DELAY,
+  VICTORY_PAUSE,
   WALL_HP,
   WALL_LINE,
   WALL_SECTION,
@@ -120,7 +122,8 @@ export type LootFly = { kind: 'gold' | 'food'; x: number; y: number; age: number
 /** Troops still to leave one deploy point; `held` while the finger stays down, which keeps them coming. */
 export type Stream = { kind: UnitKind; at: Point; left: number; index: number; next: number; held: boolean };
 export type Trap = { kind: 'spikes' | 'caltrops'; at: Point; firedAt: number | null };
-export type Banner = { kind: 'center' | 'gold'; at: number; percent: number };
+/** A star banner names the badges one blast earned, its medals rising from the building at `from`. */
+export type Banner = { kind: 'stars'; at: number; badges: number[]; from: Point } | { kind: 'gold'; at: number };
 export type View = { left: number; top: number; right: number; bottom: number };
 
 export type Battle = EffectsLayer & {
@@ -516,9 +519,25 @@ export const handlePointer = (s: Battle, e: GamePointerEvent) => {
 };
 
 const awardBadge = (s: Battle, index: number) => {
-  if (s.badges[index] !== null) return;
+  if (s.badges[index] !== null) return false;
   s.badges[index] = s.time;
   cue(s, 'merge');
+  return true;
+};
+
+export const bannerHold = (banner: Banner) => (banner.kind === 'stars' ? BANNER.stars : BANNER.gold);
+
+/** Banners share one band, so each waits for the one before it to finish. */
+const showBanner = (s: Battle, banner: Banner) => {
+  const last = s.banners[s.banners.length - 1];
+  s.banners.push({ ...banner, at: last ? Math.max(s.time, last.at + bannerHold(last)) : s.time });
+};
+
+/** When a badge's medal reaches its slot by the Destruction readout; null while it is unearned. */
+export const badgeLanding = (s: Battle, index: number) => {
+  const banner = s.banners.find((b) => b.kind === 'stars' && b.badges.includes(index));
+  if (banner) return banner.at + BANNER.stars + BANNER.flight;
+  return s.badges[index];
 };
 
 const grantLoot = (s: Battle, t: Target, share: number) => {
@@ -566,18 +585,14 @@ const destroy = (s: Battle, t: Target) => {
   cue(s, 'boom');
   const percent = destruction(s);
   if (t.kind === 'market' && s.targets.every((other) => other.kind !== 'market' || other.destroyedAt !== null)) {
-    s.banners.push({ kind: 'gold', at: s.time, percent });
+    showBanner(s, { kind: 'gold', at: s.time });
     s.gold += GOLD_BONUS;
   }
-  if (t.kind === 'center') {
-    s.banners.push({ kind: 'center', at: s.time, percent });
-    s.centerDownAt = s.time;
-    awardBadge(s, 0);
-    if (s.elapsed <= QUICK_VICTORY_SECONDS) awardBadge(s, 1);
-  }
-  if (percent >= 50) awardBadge(s, 2);
-  if (percent >= 75) awardBadge(s, 3);
-  if (percent >= 100) awardBadge(s, 4);
+  const center = t.kind === 'center';
+  if (center) s.centerDownAt = s.time;
+  const reached = [center, center && s.elapsed <= QUICK_VICTORY_SECONDS, percent >= 50, percent >= 75, percent >= 100];
+  const earned = BANNER_ORDER.filter((index) => reached[index] && awardBadge(s, index));
+  if (earned.length) showBanner(s, { kind: 'stars', at: s.time, badges: earned, from: top });
 };
 
 const damage = (s: Battle, t: Target, amount: number) => {
@@ -991,7 +1006,7 @@ export const step = (s: Battle, dt: number) => {
   s.units = s.units.filter((u) => u.diedAt === null || s.time - u.diedAt < CORPSE_SECONDS);
 
   if (s.centerDownAt !== null) {
-    if (s.time - s.centerDownAt >= VICTORY_DELAY) finish(s, 'won');
+    if (s.time >= (badgeLanding(s, 0) ?? s.centerDownAt) + VICTORY_PAUSE) finish(s, 'won');
     return;
   }
   const outOfTroops = UNIT_KINDS.every((kind) => s.stock[kind] <= 0) && aliveUnits(s).length === 0;

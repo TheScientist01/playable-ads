@@ -3,7 +3,7 @@ import { drawTapHint } from '../../../../runtime/tutorial-hand';
 import { GOLD_BONUS, REWARD_CROWNS, RESULT_REVEAL, STAGE, UNIT_KINDS } from '../config';
 import { destruction, INTRO_SECONDS, introVisible, type Battle } from '../session';
 
-import { formatNumber, LABEL_GOLD, text, type BattleCopy, type RenderInput } from './art';
+import { BADGE_ICON, drawIcon, formatNumber, LABEL_GOLD, text, VICTORY_ICON, type BattleCopy, type RenderInput } from './art';
 
 const easeOutBack = (t: number) => 1 + 2.4 * Math.pow(t - 1, 3) + 1.4 * Math.pow(t - 1, 2);
 const clamp01 = (t: number) => Math.max(0, Math.min(1, t));
@@ -96,23 +96,18 @@ export const drawIntro = (c: CanvasRenderingContext2D, s: Battle, { copy }: Rend
   c.restore();
 };
 
-/** The five stars in the game's order, with the badge each one stands for and its icon cell; earned ones fill from the left. */
+/** The five stars in the game's order, with the badge each one stands for; earned ones fill from the left. */
 const STARS = [
-  { badge: 2, icon: 0, label: 'star50' },
-  { badge: 3, icon: 1, label: 'star75' },
-  { badge: 0, icon: 2, label: 'starCenter' },
-  { badge: 4, icon: 3, label: 'star100' },
-  { badge: 1, icon: 4, label: 'starQuick' },
+  { badge: 2, label: 'star50' },
+  { badge: 3, label: 'star75' },
+  { badge: 0, label: 'starCenter' },
+  { badge: 4, label: 'star100' },
+  { badge: 1, label: 'starQuick' },
 ] as const;
-const ICON = { cell: 160, empty: 5, medal: 6 };
 const STAR = { x: 303, gap: 89, y: 96, size: 84, every: 0.32 };
 const COLUMN = { bonus: 246, loot: 480, reward: 722, header: 188 };
 const GREEN = '#86f25a';
 export const CTA = { x: 356, y: 448, w: 248, h: 44 };
-
-const drawIcon = (c: CanvasRenderingContext2D, sheet: HTMLImageElement | undefined, index: number, x: number, y: number, size: number) => {
-  if (sheet) c.drawImage(sheet, index * ICON.cell, 0, ICON.cell, ICON.cell, x - size / 2, y - size / 2, size, size);
-};
 
 /** A thin gold rule that fades out at both ends. */
 const rule = (c: CanvasRenderingContext2D, x: number, y: number, half: number, alpha = 0.85) => {
@@ -166,7 +161,7 @@ const drawCta = (c: CanvasRenderingContext2D, label: string, time: number) => {
 };
 
 const drawStars = (c: CanvasRenderingContext2D, s: Battle, sheet: HTMLImageElement | undefined, copy: BattleCopy, t: number) => {
-  STARS.forEach((_, i) => drawIcon(c, sheet, ICON.empty, STAR.x + i * STAR.gap, STAR.y, STAR.size * 0.9));
+  STARS.forEach((_, i) => drawIcon(c, sheet, VICTORY_ICON.empty, STAR.x + i * STAR.gap, STAR.y, STAR.size * 0.9));
   const earned = STARS.filter((star) => s.badges[star.badge] !== null);
   earned.forEach((star, i) => {
     const x = STAR.x + i * STAR.gap;
@@ -183,7 +178,7 @@ const drawStars = (c: CanvasRenderingContext2D, s: Battle, sheet: HTMLImageEleme
       c.fillRect(x - STAR.size, STAR.y - STAR.size, STAR.size * 2, STAR.size * 2);
       c.restore();
     }
-    drawIcon(c, sheet, star.icon, x, STAR.y, STAR.size * pop);
+    drawIcon(c, sheet, BADGE_ICON[star.badge], x, STAR.y, STAR.size * pop);
     c.save();
     c.globalAlpha *= appear;
     text(c, copy[star.label], x, STAR.y + 50, { size: 13, italic: true, align: 'center', fill: '#f4e4c0', stroke: 0.14, maxWidth: STAR.gap - 4 });
@@ -279,7 +274,7 @@ export const drawResult = (c: CanvasRenderingContext2D, s: Battle, input: Render
   const right = Math.min(v.right, STAGE.width + 240) - 40;
   const earned = s.badges.filter((b) => b !== null).length;
   text(c, copy.medals, right, 24, { size: 14, italic: true, align: 'right', fill: LABEL_GOLD });
-  drawIcon(c, art.victoryIcons, ICON.medal, right - 12, 50, 30);
+  drawIcon(c, art.victoryIcons, VICTORY_ICON.medal, right - 12, 50, 30);
   text(c, won ? `+${1 + earned * 2}` : '-5', right - 30, 48, { size: 21, align: 'right', fill: won ? GREEN : '#ff6a4a' });
 
   drawStars(c, s, art.victoryIcons, copy, t);

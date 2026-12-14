@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { ROUND_SECONDS, STREAM_GAP, UNITS } from '../game/config';
 import {
+  badgeLanding,
+  bannerHold,
   cardRect,
   createBattle,
   deployPoint,
@@ -167,9 +169,20 @@ describe('DomiNations battle playable', () => {
     expect(lost).toBeLessThanOrEqual(sent);
   });
 
-  it('the fall of the Town Center gets its banner before the result', () => {
-    const s = followTheHand(4);
-    expect(s.banners.some((b) => b.kind === 'center' && b.at === s.centerDownAt)).toBe(true);
+  it('the fall of the Town Center gets its star banner, and the result waits for its medal to land', () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const s = followTheHand(seed);
+      const banner = s.banners.find((b) => b.kind === 'stars' && b.badges.includes(0));
+      expect(banner?.at).toBeGreaterThanOrEqual(s.centerDownAt ?? Infinity);
+      expect(s.time).toBeGreaterThanOrEqual(badgeLanding(s, 0) ?? Infinity);
+    }
+  });
+
+  it('banners queue on the band instead of covering each other', () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const { banners } = followTheHand(seed);
+      banners.slice(1).forEach((b, i) => expect(b.at).toBeGreaterThanOrEqual(banners[i].at + bannerHold(banners[i])));
+    }
   });
 
   it('the hint stops asking for troops once every card is empty', () => {

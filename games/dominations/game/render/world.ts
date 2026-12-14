@@ -11,6 +11,7 @@ import {
   type Blast,
   type Shot,
   type Target,
+  type Trap,
   type Unit,
   type View,
   type WallSection,
@@ -80,56 +81,97 @@ export const drawRubble = (c: CanvasRenderingContext2D, s: Battle, image: HTMLIm
 };
 
 /** Sprung traps stay where they went off: a cluster of spikes, or caltrops strewn on the ground. */
+const TRAP_PIT = { spikes: [[0, 0, 13]], caltrops: [[-9, -2, 6], [7, -3, 5.5], [0, 4, 6.5]] } as const;
+
+/** A sprung trap leaves a black pit in churned earth: one deep hole for spikes, a scatter of small ones for caltrops. */
 export const drawTraps = (c: CanvasRenderingContext2D, s: Battle) => {
   for (const trap of s.traps) {
     if (trap.firedAt === null) continue;
-    const rise = clamp01((s.time - trap.firedAt) / 0.08);
+    const open = clamp01((s.time - trap.firedAt) / 0.1);
     const { x, y } = trap.at;
     c.save();
-    c.fillStyle = 'rgba(40, 28, 16, 0.45)';
+    c.fillStyle = 'rgba(86, 64, 36, 0.5)';
     c.beginPath();
-    c.ellipse(x, y, 15, 7, 0, 0, Math.PI * 2);
+    c.ellipse(x, y + 1, 19 * open, 9 * open, 0, 0, Math.PI * 2);
     c.fill();
-    c.strokeStyle = '#2a1d12';
-    c.lineWidth = 0.8;
-    for (let i = 0; i < 9; i++) {
-      const px = x + (hash(i * 3.3 + x) - 0.5) * 22;
-      const py = y + (hash(i * 5.1 + y) - 0.5) * 9;
-      c.fillStyle = i % 2 ? '#a7a196' : '#cfc9bb';
+    for (const [dx, dy, r] of TRAP_PIT[trap.kind]) {
+      const px = x + dx;
+      const py = y + dy;
+      c.fillStyle = 'rgba(150, 124, 84, 0.7)';
       c.beginPath();
-      if (trap.kind === 'spikes') {
-        const tall = (6 + 3 * hash(i)) * rise;
-        c.moveTo(px - 1.8, py);
-        c.lineTo(px, py - tall);
-        c.lineTo(px + 1.8, py);
-      } else {
-        for (let k = 0; k < 8; k++) {
-          const r = k % 2 ? 1 : 3;
-          const angle = (k * Math.PI) / 4 + i;
-          c.lineTo(px + Math.cos(angle) * r, py + Math.sin(angle) * r * 0.6);
-        }
-      }
-      c.closePath();
+      c.ellipse(px, py + 1.2, (r + 2) * open, (r + 2) * 0.5 * open, 0, 0, Math.PI * 2);
       c.fill();
-      c.stroke();
+      const pit = c.createRadialGradient(px, py, 0, px, py, r * open + 0.01);
+      pit.addColorStop(0, '#030201');
+      pit.addColorStop(0.75, '#140d07');
+      pit.addColorStop(1, 'rgba(30, 20, 10, 0.6)');
+      c.fillStyle = pit;
+      c.beginPath();
+      c.ellipse(px, py, r * open, r * 0.5 * open, 0, 0, Math.PI * 2);
+      c.fill();
+    }
+    if (trap.kind === 'spikes') {
+      c.fillStyle = '#b9b2a4';
+      for (let i = 0; i < 5; i++) {
+        const px = x - 8 + i * 4;
+        const tall = (3 + 2 * hash(i + x)) * open;
+        c.beginPath();
+        c.moveTo(px - 1, y + 1);
+        c.lineTo(px, y + 1 - tall);
+        c.lineTo(px + 1, y + 1);
+        c.fill();
+      }
     }
     c.restore();
   }
 };
 
-const TRAP_LABEL_SECONDS = 1.6;
+const TRAP_LABEL = { hold: 2.6, fade: 0.45, size: 19, lift: 28, drift: 4, near: 120, stack: { x: 20, y: 21 } };
+const TRAP_FLASH = 0.3;
 
-/** "Spike Trap!" rises over the spot, the way the game calls out a sprung trap. */
+/** Earlier callouts still up close by when this trap fired: the game lists the new one under them. */
+const stackedUnder = (s: Battle, trap: Trap) =>
+  s.traps.filter(
+    (other, i) =>
+      other !== trap &&
+      other.firedAt !== null &&
+      trap.firedAt !== null &&
+      trap.firedAt - other.firedAt < TRAP_LABEL.hold &&
+      (other.firedAt < trap.firedAt || (other.firedAt === trap.firedAt && i < s.traps.indexOf(trap))) &&
+      Math.hypot(other.at.x - trap.at.x, other.at.y - trap.at.y) < TRAP_LABEL.near,
+  );
+
+/** A sprung trap flashes, then its name hangs over the spot in white italics until it fades, as in the game. */
 export const drawTrapLabels = (c: CanvasRenderingContext2D, s: Battle, copy: BattleCopy) => {
   for (const trap of s.traps) {
     if (trap.firedAt === null) continue;
     const age = s.time - trap.firedAt;
-    if (age > TRAP_LABEL_SECONDS) continue;
+    if (age > TRAP_LABEL.hold + TRAP_LABEL.fade) continue;
     c.save();
-    c.globalAlpha = clamp01((TRAP_LABEL_SECONDS - age) / 0.4);
-    const pop = 0.7 + 0.3 * clamp01(age / 0.12);
-    text(c, trap.kind === 'spikes' ? copy.trapSpikes : copy.trapCaltrops, trap.at.x, trap.at.y - 34 - age * 16, {
-      size: 20 * pop,
+    if (age < TRAP_FLASH) {
+      const t = age / TRAP_FLASH;
+      const r = 14 + 22 * t;
+      const flash = c.createRadialGradient(trap.at.x, trap.at.y - 4, 0, trap.at.x, trap.at.y - 4, r);
+      flash.addColorStop(0, `rgba(255, 250, 220, ${1 - t})`);
+      flash.addColorStop(0.4, `rgba(255, 190, 80, ${0.8 * (1 - t)})`);
+      flash.addColorStop(1, 'rgba(255, 120, 30, 0)');
+      c.fillStyle = flash;
+      c.beginPath();
+      c.arc(trap.at.x, trap.at.y - 4, r, 0, Math.PI * 2);
+      c.fill();
+    }
+    const under = stackedUnder(s, trap);
+    const anchor = under.length ? under.reduce((a, b) => ((a.firedAt ?? 0) <= (b.firedAt ?? 0) ? a : b)).at : trap.at;
+    const pop = 1 + 0.35 * clamp01(1 - age / 0.14);
+    c.globalAlpha = clamp01(age / 0.08) * clamp01((TRAP_LABEL.hold + TRAP_LABEL.fade - age) / TRAP_LABEL.fade);
+    const x = anchor.x + under.length * TRAP_LABEL.stack.x;
+    const y = anchor.y - TRAP_LABEL.lift + under.length * TRAP_LABEL.stack.y - age * TRAP_LABEL.drift;
+    text(c, trap.kind === 'spikes' ? copy.trapSpikes : copy.trapCaltrops, x, y, {
+      size: TRAP_LABEL.size * pop,
+      fill: '#ffffff',
+      italic: true,
+      stroke: 0.11,
+      shadow: true,
       align: 'center',
     });
     c.restore();
@@ -404,7 +446,7 @@ export const drawSmoke = (c: CanvasRenderingContext2D, s: Battle) => {
   }
 };
 
-const hash = (n: number) => {
+export const hash = (n: number) => {
   const x = Math.sin(n) * 43758.5453;
   return x - Math.floor(x);
 };

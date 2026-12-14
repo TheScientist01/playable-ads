@@ -5,8 +5,12 @@ export const STAGE = { width: 960, height: 540 };
 /** The battlefield painting is 1280×720; the stage shows it at this scale. */
 export const PLATE_SCALE = 0.75;
 export const ROUND_SECONDS = 90;
-/** The battle ends this long after the Town Center falls: its banner plays out first. */
-export const VICTORY_DELAY = 2.6;
+/** Seconds each mid-raid banner holds the band; a star banner's medals then fly down to the Destruction badges. */
+export const BANNER = { stars: 3.2, gold: 2.4, flight: 0.55 };
+/** The battle ends this long after the Town Center medal lands among the badges. */
+export const VICTORY_PAUSE = 0.5;
+/** The order a star banner lists what was just earned: damage first, then Town Center and Quick Victory. */
+export const BANNER_ORDER = [2, 3, 4, 0, 1];
 export const DEFEAT_DELAY = 1.5;
 export const RESULT_REVEAL = 0.55;
 /** A viewer who never taps still sees the raid: squads march in on their own. */
