@@ -4,6 +4,7 @@ import battlefield from './assets/battlefield.webp';
 import cardArcher from './assets/card-archer.webp';
 import cardInfantry from './assets/card-infantry.webp';
 import cardRider from './assets/card-rider.webp';
+import fire from './assets/fire.webp';
 import iconCrown from './assets/icon-crown.webp';
 import iconFood from './assets/icon-food.webp';
 import iconGold from './assets/icon-gold.webp';
@@ -55,6 +56,7 @@ const boot = async () => {
     ruins,
     wallRubble,
     wallCutout,
+    fire,
     logo,
     cardInfantry,
     cardArcher,
@@ -80,6 +82,7 @@ const boot = async () => {
       ruins: images.ruins,
       wallRubble: images.wallRubble,
       wallCutout: images.wallCutout,
+      fire: images.fire,
       logo: images.logo,
       troops: {
         infantry: [

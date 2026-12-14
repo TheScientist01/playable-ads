@@ -8,6 +8,7 @@ export type BattleArt = {
   ruins?: HTMLImageElement;
   wallRubble?: HTMLImageElement;
   wallCutout?: HTMLImageElement;
+  fire?: HTMLImageElement;
   logo?: HTMLImageElement;
   troops: Record<UnitKind, readonly Sprite[]>;
   cards: Record<UnitKind, HTMLImageElement | undefined>;

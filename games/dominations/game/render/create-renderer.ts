@@ -33,7 +33,7 @@ export const createRenderer = () => (c: CanvasRenderingContext2D, s: Battle, inp
   drawBattlefield(c, art.battlefield, s.view);
   drawRuins(c, s, art.ruins);
   drawWallRubble(c, s, art.wallRubble);
-  drawFires(c, s);
+  drawFires(c, s, art.fire);
   drawUnits(c, s, art);
   drawDebris(c, s);
   drawSmoke(c, s);

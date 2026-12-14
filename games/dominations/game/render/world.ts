@@ -294,93 +294,45 @@ const drawShot = (c: CanvasRenderingContext2D, shot: Shot) => {
   c.restore();
 };
 
-/** A flame tongue: round at the base, drawn up to a point that leans with `sway`. */
-const tongue = (c: CanvasRenderingContext2D, x: number, y: number, width: number, height: number, sway: number) => {
-  c.beginPath();
-  c.moveTo(x + sway, y - height);
-  c.bezierCurveTo(x + sway * 0.4 + width * 0.35, y - height * 0.55, x + width, y - height * 0.3, x + width * 0.8, y - width * 0.1);
-  c.quadraticCurveTo(x, y + width * 0.75, x - width * 0.8, y - width * 0.1);
-  c.bezierCurveTo(x - width, y - height * 0.3, x + sway * 0.4 - width * 0.35, y - height * 0.55, x + sway, y - height);
-  c.closePath();
-  c.fill();
-};
+/** The fire flipbook: CGHEVEN's "Large Campfire Loop" (CC0), 6x6 frames cropped to the flame. */
+const FIRE = { columns: 6, frames: 36, fps: 24, width: 68, height: 112, base: 104 } as const;
 
-const FLAME_LAYERS = [
-  { fill: '#c8321a', width: 1, height: 1 },
-  { fill: '#f2701f', width: 0.78, height: 0.8 },
-  { fill: '#ffb238', width: 0.55, height: 0.58 },
-  { fill: '#fff0a8', width: 0.3, height: 0.34 },
-] as const;
-const LICKS = 5;
-const EMBERS = 4;
-
-/**
- * One fire: three flickering tongues side by side, each layered red to pale yellow, with licks
- * that tear off the top, rise and cool, embers drifting higher and a soft warm glow.
- */
-const drawFlame = (c: CanvasRenderingContext2D, x: number, y: number, size: number, time: number, seed: number) => {
+/** One looping flame, standing on (x, y), with a warm glow on what it burns. */
+const drawFlame = (c: CanvasRenderingContext2D, sheet: HTMLImageElement, x: number, y: number, size: number, time: number, seed: number) => {
+  const glowRadius = size * 3.2;
   c.save();
   c.globalCompositeOperation = 'lighter';
-  const glow = c.createRadialGradient(x, y - size * 0.6, 0, x, y - size * 0.6, size * 2.4);
-  glow.addColorStop(0, `rgba(255, 140, 40, ${0.28 + 0.06 * Math.sin(time * 17 + seed)})`);
+  const glow = c.createRadialGradient(x, y - size * 1.2, 0, x, y - size * 1.2, glowRadius);
+  glow.addColorStop(0, `rgba(255, 130, 40, ${0.26 + 0.06 * Math.sin(time * 17 + seed)})`);
   glow.addColorStop(1, 'rgba(255, 90, 20, 0)');
   c.fillStyle = glow;
-  c.fillRect(x - size * 2.4, y - size * 3, size * 4.8, size * 4.8);
+  c.fillRect(x - glowRadius, y - size * 1.2 - glowRadius, glowRadius * 2, glowRadius * 2);
   c.restore();
 
+  const frame = Math.floor(time * FIRE.fps + hash(seed) * FIRE.frames) % FIRE.frames;
+  const sx = (frame % FIRE.columns) * FIRE.width;
+  const sy = Math.floor(frame / FIRE.columns) * FIRE.height;
+  const height = size * 5;
+  const k = height / FIRE.height;
   c.save();
-  for (let i = 0; i < LICKS; i++) {
-    const life = 0.55 + 0.3 * hash(seed + i * 2.7);
-    const p = (time / life + hash(seed * 1.9 + i * 5.3)) % 1;
-    const lx = x + (hash(seed + i * 3.9) - 0.5) * size * 1.4 + Math.sin(time * 6 + i * 2) * size * 0.15 + p * size * 0.3;
-    const ly = y - size * (1.1 + p * 1.6);
-    const scale = size * 0.42 * (1 - p) * (0.7 + 0.5 * hash(seed + i));
-    c.globalAlpha = Math.min(1, p * 6) * (1 - p);
-    c.fillStyle = p < 0.4 ? '#ffa030' : '#d8461c';
-    tongue(c, lx, ly, scale * 0.55, scale * 2, Math.sin(time * 8 + i) * scale * 0.4);
-  }
-  c.restore();
-
-  const swell = 1 + 0.08 * Math.sin(time * 11 + seed);
-  for (const layer of FLAME_LAYERS.slice(0, 3)) {
-    c.fillStyle = layer.fill;
-    tongue(c, x + size * 0.1, y, size * 1.35 * layer.width, size * 1.25 * layer.height * swell, size * 0.25);
-  }
-  for (let k = 0; k < 3; k++) {
-    const side = k - 1;
-    const odd = hash(seed * 2.3 + k * 6.1);
-    const phase = time * (9 + k * 2.6 + odd * 3) + seed * 1.3 + k * 2.1;
-    const height = size * (2.2 - Math.abs(side) * (0.5 + odd * 0.5)) * (1 + 0.16 * Math.sin(phase) + 0.09 * Math.sin(phase * 2.3 + 1));
-    const width = size * (0.6 - Math.abs(side) * 0.14) * (0.85 + odd * 0.3);
-    const sway = (Math.sin(time * 4.6 + seed + k * 1.4) * 0.8 + 0.55) * size * 0.32;
-    const base = x + side * size * (0.55 + odd * 0.2);
-    for (const layer of FLAME_LAYERS) {
-      c.fillStyle = layer.fill;
-      tongue(c, base, y, width * layer.width, height * layer.height, sway * layer.height);
-    }
-  }
-
-  c.save();
+  c.translate(x, y);
+  if (hash(seed * 7.7) > 0.5) c.scale(-1, 1);
+  c.drawImage(sheet, sx, sy, FIRE.width, FIRE.height, (-FIRE.width / 2) * k, -FIRE.base * k, FIRE.width * k, height);
   c.globalCompositeOperation = 'lighter';
-  for (let i = 0; i < EMBERS; i++) {
-    const p = (time / (1.4 + hash(seed + i) * 0.8) + hash(seed * 3.3 + i * 9.1)) % 1;
-    const ex = x + (hash(seed + i * 4.4) - 0.5) * size * 1.6 + Math.sin(time * 3 + i * 2.1) * size * 0.5 * p + p * size * 0.8;
-    const ey = y - size * 1.6 - p * size * 3.5;
-    c.globalAlpha = (1 - p) * (0.55 + 0.45 * Math.sin(time * 21 + i * 3));
-    c.fillStyle = '#ffd36e';
-    c.fillRect(ex - 0.9, ey - 0.9, 1.8, 1.8);
-  }
+  c.globalAlpha = 0.45;
+  c.drawImage(sheet, sx, sy, FIRE.width, FIRE.height, (-FIRE.width / 2) * k, -FIRE.base * k, FIRE.width * k, height);
   c.restore();
 };
 
-export const drawFires = (c: CanvasRenderingContext2D, s: Battle) => {
+export const drawFires = (c: CanvasRenderingContext2D, s: Battle, sheet: HTMLImageElement | undefined) => {
+  if (!sheet) return;
   s.targets.forEach((t: Target, index) => {
     const heat = burn(s, t);
     if (heat <= 0) return;
     const scale = t.kind === 'center' ? 1.3 : t.kind === 'tower' ? 0.9 : 1;
     firePoints(t).forEach((p, i) => {
       const seed = index * 3.1 + i * 1.7 + 1;
-      drawFlame(c, p.x, p.y, (6 + 6 * heat) * scale * (0.75 + 0.45 * hash(seed * 4.1)), s.time, seed);
+      drawFlame(c, sheet, p.x, p.y, (6 + 6 * heat) * scale * (0.75 + 0.45 * hash(seed * 4.1)), s.time, seed);
     });
   });
 };
