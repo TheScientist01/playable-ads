@@ -96,7 +96,7 @@ export const drawIntro = (c: CanvasRenderingContext2D, s: Battle, { copy }: Rend
   c.restore();
 };
 
-/** The five stars in the game's order, with the badge each one stands for and its icon cell. */
+/** The five stars in the game's order, with the badge each one stands for and its icon cell; earned ones fill from the left. */
 const STARS = [
   { badge: 2, icon: 0, label: 'star50' },
   { badge: 3, icon: 1, label: 'star75' },
@@ -166,12 +166,11 @@ const drawCta = (c: CanvasRenderingContext2D, label: string, time: number) => {
 };
 
 const drawStars = (c: CanvasRenderingContext2D, s: Battle, sheet: HTMLImageElement | undefined, copy: BattleCopy, t: number) => {
-  let order = 0;
-  STARS.forEach((star, i) => {
+  STARS.forEach((_, i) => drawIcon(c, sheet, ICON.empty, STAR.x + i * STAR.gap, STAR.y, STAR.size * 0.9));
+  const earned = STARS.filter((star) => s.badges[star.badge] !== null);
+  earned.forEach((star, i) => {
     const x = STAR.x + i * STAR.gap;
-    drawIcon(c, sheet, ICON.empty, x, STAR.y, STAR.size * 0.9);
-    if (s.badges[star.badge] === null) return;
-    const appear = clamp01((t - 0.35 - order++ * STAR.every) / 0.3);
+    const appear = clamp01((t - 0.35 - i * STAR.every) / 0.3);
     if (appear <= 0) return;
     const pop = easeOutBack(appear);
     if (appear < 1) {
