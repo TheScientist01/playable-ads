@@ -9,7 +9,7 @@ import iconCrown from './assets/icon-crown.webp';
 import iconFood from './assets/icon-food.webp';
 import iconGold from './assets/icon-gold.webp';
 import logo from './assets/logo.webp';
-import ruins from './assets/ruins.webp';
+import rubble from './assets/rubble.webp';
 import archerA from './assets/troop-archer-a.webp';
 import archerB from './assets/troop-archer-b.webp';
 import archerC from './assets/troop-archer-c.webp';
@@ -33,6 +33,7 @@ const text = (key: Key) => TRANSLATIONS[key]['en-US'];
 
 const COPY: BattleCopy = {
   endBattle: text('hud.endBattle'),
+  returnHome: text('hud.returnHome'),
   timeRemaining: text('hud.timeRemaining'),
   quickVictory: text('hud.quickVictory'),
   availableLoot: text('hud.availableLoot'),
@@ -40,6 +41,12 @@ const COPY: BattleCopy = {
   hintDeploy: text('hint.deploy'),
   hintMore: text('hint.more'),
   goal: text('intro.goal'),
+  bannerDamage: text('banner.damage'),
+  bannerCenter: text('banner.center'),
+  bannerBonus: text('banner.bonus'),
+  bannerGold: text('banner.gold'),
+  trapSpikes: text('trap.spikes'),
+  trapCaltrops: text('trap.caltrops'),
   victory: text('result.victory'),
   defeat: text('result.defeat'),
   loot: text('result.loot'),
@@ -53,7 +60,7 @@ const COPY: BattleCopy = {
 const boot = async () => {
   const images = await loadImages({
     battlefield,
-    ruins,
+    rubble,
     wallRubble,
     wallCutout,
     fire,
@@ -79,7 +86,7 @@ const boot = async () => {
     copy: COPY,
     art: {
       battlefield: images.battlefield,
-      ruins: images.ruins,
+      rubble: images.rubble,
       wallRubble: images.wallRubble,
       wallCutout: images.wallCutout,
       fire: images.fire,

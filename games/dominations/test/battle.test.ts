@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { ROUND_SECONDS, UNITS } from '../game/config';
+import { ROUND_SECONDS, STREAM_GAP, UNITS } from '../game/config';
 import {
   cardRect,
   createBattle,
@@ -24,7 +24,10 @@ import type { Point } from '../../../runtime/types';
 
 const DT = 1 / 30;
 
-const tap = (s: Battle, p: Point) => handlePointer(s, { phase: 'down', x: p.x, y: p.y });
+const tap = (s: Battle, p: Point) => {
+  handlePointer(s, { phase: 'down', x: p.x, y: p.y });
+  handlePointer(s, { phase: 'up', x: p.x, y: p.y });
+};
 
 const run = (s: Battle, seconds: number, onTick?: (s: Battle) => void) => {
   for (let t = 0; t < seconds && !finished(s); t += DT) {
@@ -123,10 +126,42 @@ describe('DomiNations battle playable', () => {
     const card = cardRect(s, 'archer');
     expect(s.units).toHaveLength(0);
     tap(s, { x: 300, y: 400 });
+    expect(s.units).toHaveLength(1);
+    run(s, STREAM_GAP.archer * UNITS.archer.squad);
     expect(s.units).toHaveLength(UNITS.archer.squad);
     expect(s.units.every((u) => u.kind === 'archer')).toBe(true);
     expect(s.stock.archer).toBe(UNITS.archer.stock - UNITS.archer.squad);
     expect(card.x).toBeGreaterThan(700);
+  });
+
+  it('a squad marches out in file, not as a blob', () => {
+    const s = createBattle(2);
+    tap(s, { x: 300, y: 440 });
+    run(s, 2.4);
+    const [lead, ...rest] = [...s.units].sort((a, b) => a.bornAt - b.bornAt);
+    const spans = rest.map((u) => Math.hypot(u.x - lead.x, u.y - lead.y));
+    expect(Math.max(...spans)).toBeGreaterThan(28);
+  });
+
+  it('holding a finger down keeps troops coming until it lifts', () => {
+    const s = createBattle(3);
+    handlePointer(s, { phase: 'down', x: 300, y: 440 });
+    run(s, 3);
+    const held = UNITS.infantry.stock - s.stock.infantry;
+    expect(held).toBeGreaterThan(UNITS.infantry.squad + 3);
+    handlePointer(s, { phase: 'up', x: 300, y: 440 });
+    run(s, 1);
+    expect(UNITS.infantry.stock - s.stock.infantry).toBeLessThanOrEqual(held + 1);
+  });
+
+  it('troops through a breach spring the hidden trap there', () => {
+    const fired = Array.from({ length: 6 }, (_, i) => followTheHand(i + 1).traps.filter((t) => t.firedAt !== null).length);
+    expect(Math.max(...fired)).toBeGreaterThan(0);
+  });
+
+  it('the fall of the Town Center gets its banner before the result', () => {
+    const s = followTheHand(4);
+    expect(s.banners.some((b) => b.kind === 'center' && b.at === s.centerDownAt)).toBe(true);
   });
 
   it('the hint stops asking for troops once every card is empty', () => {
@@ -134,6 +169,7 @@ describe('DomiNations battle playable', () => {
     for (let i = 0; i < 40 && hasTroops(s); i++) {
       for (const kind of ['infantry', 'archer', 'rider'] as const) tap(s, cardRect(s, kind));
       tap(s, { x: 300, y: 400 });
+      run(s, 1.5);
     }
     expect(hasTroops(s)).toBe(false);
     s.idle = 10;

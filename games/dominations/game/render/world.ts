@@ -1,4 +1,4 @@
-import { PLATE_SCALE, STAGE, TARGET_SPECS, WALL_BAND } from '../config';
+import { PLATE_SCALE, RUBBLE_ATLAS, STAGE, WALL_BAND } from '../config';
 import {
   BLAST_SECONDS,
   burn,
@@ -16,10 +16,11 @@ import {
   type WallSection,
 } from '../session';
 
-import type { BattleArt } from './art';
+import { text, type BattleArt, type BattleCopy } from './art';
 
 const SPRITE_SCALE = 0.5;
-const RUIN_FADE = 0.3;
+/** The rubble shows under the blast's first flash, so the building seems to vanish in it. */
+const RUBBLE_FADE = 0.12;
 
 /** Below the wall's shadow the painting's bottom band is only meadow and woods. */
 const BOTTOM_STRIP = 70;
@@ -64,22 +65,73 @@ export const drawBattlefield = (c: CanvasRenderingContext2D, image: HTMLImageEle
   }
 };
 
-export const drawRuins = (c: CanvasRenderingContext2D, s: Battle, image: HTMLImageElement | undefined) => {
+/** A fallen building's tile: the building gone, a patch of earth and wreckage where it stood. */
+export const drawRubble = (c: CanvasRenderingContext2D, s: Battle, image: HTMLImageElement | undefined) => {
   if (!image) return;
   for (const t of s.targets) {
-    if (t.destroyedAt === null) continue;
-    const spec = TARGET_SPECS.find((entry) => entry.key === t.key);
-    if (!spec) continue;
-    const [x0, y0, x1, y1] = spec.plate;
-    const pad = 10;
-    const sx = Math.max(0, x0 - pad);
-    const sy = Math.max(0, y0 - pad);
-    const sw = Math.min(image.width, x1 + pad) - sx;
-    const sh = Math.min(image.height, y1 + pad) - sy;
-    if (sw <= 0 || sh <= 0) continue;
+    const tile = RUBBLE_ATLAS[t.key];
+    if (t.destroyedAt === null || !tile) continue;
+    const [ax, ay, px, py, w, h] = tile;
     c.save();
-    c.globalAlpha = Math.min(1, (s.time - t.destroyedAt) / RUIN_FADE);
-    c.drawImage(image, sx, sy, sw, sh, sx * PLATE_SCALE, sy * PLATE_SCALE, sw * PLATE_SCALE, sh * PLATE_SCALE);
+    c.globalAlpha = Math.min(1, (s.time - t.destroyedAt) / RUBBLE_FADE);
+    c.drawImage(image, ax, ay, w, h, px * PLATE_SCALE, py * PLATE_SCALE, w * PLATE_SCALE, h * PLATE_SCALE);
+    c.restore();
+  }
+};
+
+/** Sprung traps stay where they went off: a cluster of spikes, or caltrops strewn on the ground. */
+export const drawTraps = (c: CanvasRenderingContext2D, s: Battle) => {
+  for (const trap of s.traps) {
+    if (trap.firedAt === null) continue;
+    const rise = clamp01((s.time - trap.firedAt) / 0.08);
+    const { x, y } = trap.at;
+    c.save();
+    c.fillStyle = 'rgba(40, 28, 16, 0.45)';
+    c.beginPath();
+    c.ellipse(x, y, 15, 7, 0, 0, Math.PI * 2);
+    c.fill();
+    c.strokeStyle = '#2a1d12';
+    c.lineWidth = 0.8;
+    for (let i = 0; i < 9; i++) {
+      const px = x + (hash(i * 3.3 + x) - 0.5) * 22;
+      const py = y + (hash(i * 5.1 + y) - 0.5) * 9;
+      c.fillStyle = i % 2 ? '#a7a196' : '#cfc9bb';
+      c.beginPath();
+      if (trap.kind === 'spikes') {
+        const tall = (6 + 3 * hash(i)) * rise;
+        c.moveTo(px - 1.8, py);
+        c.lineTo(px, py - tall);
+        c.lineTo(px + 1.8, py);
+      } else {
+        for (let k = 0; k < 8; k++) {
+          const r = k % 2 ? 1 : 3;
+          const angle = (k * Math.PI) / 4 + i;
+          c.lineTo(px + Math.cos(angle) * r, py + Math.sin(angle) * r * 0.6);
+        }
+      }
+      c.closePath();
+      c.fill();
+      c.stroke();
+    }
+    c.restore();
+  }
+};
+
+const TRAP_LABEL_SECONDS = 1.6;
+
+/** "Spike Trap!" rises over the spot, the way the game calls out a sprung trap. */
+export const drawTrapLabels = (c: CanvasRenderingContext2D, s: Battle, copy: BattleCopy) => {
+  for (const trap of s.traps) {
+    if (trap.firedAt === null) continue;
+    const age = s.time - trap.firedAt;
+    if (age > TRAP_LABEL_SECONDS) continue;
+    c.save();
+    c.globalAlpha = clamp01((TRAP_LABEL_SECONDS - age) / 0.4);
+    const pop = 0.7 + 0.3 * clamp01(age / 0.12);
+    text(c, trap.kind === 'spikes' ? copy.trapSpikes : copy.trapCaltrops, trap.at.x, trap.at.y - 34 - age * 16, {
+      size: 20 * pop,
+      align: 'center',
+    });
     c.restore();
   }
 };
@@ -368,6 +420,34 @@ const puff = (c: CanvasRenderingContext2D, x: number, y: number, r: number, stop
   c.fill();
 };
 
+const STAR_SECONDS = 0.36;
+const STAR_POINTS = 13;
+const STAR_LAYERS: readonly [number, string][] = [
+  [1, '255, 146, 38'],
+  [0.74, '255, 222, 102'],
+  [0.46, '255, 252, 232'],
+];
+
+/** The game's cartoon blast: a jagged white-hot star that snaps open, then fades into the fireball. */
+const drawStarburst = (c: CanvasRenderingContext2D, b: Blast) => {
+  const t = b.age;
+  if (t >= STAR_SECONDS) return;
+  const open = Math.min(1, t / 0.06);
+  const fade = clamp01(1 - (t - 0.14) / (STAR_SECONDS - 0.14));
+  const outer = b.size * (0.6 + 0.8 * open + t * 0.9);
+  for (const [k, rgb] of STAR_LAYERS) {
+    c.beginPath();
+    for (let i = 0; i < STAR_POINTS * 2; i++) {
+      const angle = b.seed + (i * Math.PI) / STAR_POINTS;
+      const r = outer * k * (i % 2 ? 0.42 : 0.7 + 0.55 * hash(b.seed + i * 3.7));
+      c.lineTo(b.x + Math.cos(angle) * r, b.y + Math.sin(angle) * r * 0.82);
+    }
+    c.closePath();
+    c.fillStyle = `rgba(${rgb}, ${fade})`;
+    c.fill();
+  }
+};
+
 /**
  * A building going up: a brief flash, a cluster of fireballs that roll upward and cool into
  * dark smoke, and a dust cloud spreading along the ground at its base.
@@ -418,6 +498,7 @@ const drawBlast = (c: CanvasRenderingContext2D, b: Blast) => {
     }
   }
 
+  drawStarburst(c, b);
   if (t < 0.16) {
     const flash = 1 - t / 0.16;
     c.save();

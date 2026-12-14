@@ -3,7 +3,7 @@ import { viewportBounds } from '../../../../runtime/stage-fit';
 import { finished, type Battle } from '../session';
 
 import { INK, SERIF, type RenderInput } from './art';
-import { drawHud } from './hud';
+import { drawBanners, drawHud } from './hud';
 import { drawIntro, drawResult } from './result';
 import {
   drawBattlefield,
@@ -13,9 +13,11 @@ import {
   drawFires,
   drawGoalMarker,
   drawLoot,
-  drawRuins,
+  drawRubble,
   drawShots,
   drawSmoke,
+  drawTrapLabels,
+  drawTraps,
   drawUnits,
   drawWallRubble,
 } from './world';
@@ -31,8 +33,9 @@ export const createRenderer = () => (c: CanvasRenderingContext2D, s: Battle, inp
     c.translate(Math.sin(s.time * 71) * power, Math.cos(s.time * 57) * power * 0.7);
   }
   drawBattlefield(c, art.battlefield, s.view);
-  drawRuins(c, s, art.ruins);
+  drawRubble(c, s, art.rubble);
   drawWallRubble(c, s, art.wallRubble);
+  drawTraps(c, s);
   drawFires(c, s, art.fire);
   drawUnits(c, s, art);
   drawDebris(c, s);
@@ -44,9 +47,11 @@ export const createRenderer = () => (c: CanvasRenderingContext2D, s: Battle, inp
   drawGoalMarker(c, s);
   c.restore();
   drawFloaters(c, s.floaters, FLOATERS);
+  drawTrapLabels(c, s, input.copy);
   drawLoot(c, s, art);
   if (!finished(s)) {
     drawHud(c, s, input);
+    drawBanners(c, s, input);
     drawIntro(c, s, input);
   }
   drawResult(c, s, input);

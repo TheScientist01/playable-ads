@@ -14,7 +14,10 @@ import {
   RESULT_REVEAL,
   ROUND_SECONDS,
   STAGE,
+  STREAM_GAP,
   TARGET_SPECS,
+  TRAP,
+  TRAPS,
   TRAY_HEIGHT,
   UNIT_KINDS,
   UNITS,
@@ -113,6 +116,10 @@ export type WallSection = {
   hitAt: number;
 };
 export type LootFly = { kind: 'gold' | 'food'; x: number; y: number; age: number };
+/** Troops still to leave one deploy point; `held` while the finger stays down, which keeps them coming. */
+export type Stream = { kind: UnitKind; at: Point; left: number; index: number; next: number; held: boolean };
+export type Trap = { kind: 'spikes' | 'caltrops'; at: Point; firedAt: number | null };
+export type Banner = { kind: 'center' | 'gold'; at: number; percent: number };
 export type View = { left: number; top: number; right: number; bottom: number };
 
 export type Battle = EffectsLayer & {
@@ -127,6 +134,10 @@ export type Battle = EffectsLayer & {
   blasts: Blast[];
   debris: Debris[];
   loot: LootFly[];
+  streams: Stream[];
+  holding: Stream | null;
+  traps: Trap[];
+  banners: Banner[];
   selected: UnitKind;
   stock: Record<UnitKind, number>;
   gold: number;
@@ -223,39 +234,55 @@ const createWalls = (): WallSection[] => {
   return walls;
 };
 
-export const createBattle = (seed: number): Battle => ({
-  phase: 'playing',
-  time: 0,
-  elapsed: 0,
-  units: [],
-  targets: createTargets(),
-  walls: createWalls(),
-  shots: [],
-  smoke: [],
-  blasts: [],
-  debris: [],
-  loot: [],
-  selected: 'infantry',
-  stock: { infantry: UNITS.infantry.stock, archer: UNITS.archer.stock, rider: UNITS.rider.stock },
-  gold: 0,
-  food: 0,
-  shownGold: 0,
-  shownFood: 0,
-  idle: 0,
-  shake: 0,
-  deploys: 0,
-  badges: [null, null, null, null, null],
-  centerDownAt: null,
-  wipedAt: null,
-  endTime: 0,
-  cues: [],
-  cueAt: {},
-  random: createRandom(seed),
-  nextId: 1,
-  particles: [],
-  floaters: [],
-  view: { left: 0, top: 0, right: STAGE.width, bottom: STAGE.height },
-});
+const inward = (w: WallSection, depth: number): Point => {
+  const length = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y) || 1;
+  const mid = lerp(w.a, w.b, 0.5);
+  return { x: mid.x + ((w.b.y - w.a.y) / length) * depth, y: mid.y - ((w.b.x - w.a.x) / length) * depth };
+};
+
+const createTraps = (walls: WallSection[]): Trap[] =>
+  walls.flatMap((w) => (w.tower && TRAPS[w.tower] ? [{ kind: TRAPS[w.tower], at: inward(w, TRAP.depth), firedAt: null }] : []));
+
+export const createBattle = (seed: number): Battle => {
+  const walls = createWalls();
+  return {
+    phase: 'playing',
+    time: 0,
+    elapsed: 0,
+    units: [],
+    targets: createTargets(),
+    walls,
+    shots: [],
+    smoke: [],
+    blasts: [],
+    debris: [],
+    loot: [],
+    streams: [],
+    holding: null,
+    traps: createTraps(walls),
+    banners: [],
+    selected: 'infantry',
+    stock: { infantry: UNITS.infantry.stock, archer: UNITS.archer.stock, rider: UNITS.rider.stock },
+    gold: 0,
+    food: 0,
+    shownGold: 0,
+    shownFood: 0,
+    idle: 0,
+    shake: 0,
+    deploys: 0,
+    badges: [null, null, null, null, null],
+    centerDownAt: null,
+    wipedAt: null,
+    endTime: 0,
+    cues: [],
+    cueAt: {},
+    random: createRandom(seed),
+    nextId: 1,
+    particles: [],
+    floaters: [],
+    view: { left: 0, top: 0, right: STAGE.width, bottom: STAGE.height },
+  };
+};
 
 export const startBattle = (s: Battle) => {
   s.phase = 'playing';
@@ -377,44 +404,71 @@ export const hasTroops = (s: Battle) => UNIT_KINDS.some((kind) => s.stock[kind] 
 export const showHint = (s: Battle) =>
   s.phase === 'playing' && s.centerDownAt === null && hasTroops(s) && (s.deploys === 0 || s.idle > 2.4);
 
+const spawn = (s: Battle, stream: Stream) => {
+  const spec = UNITS[stream.kind];
+  const i = stream.index++;
+  s.units.push({
+    id: s.nextId++,
+    kind: stream.kind,
+    variant: s.random.integer(0, 3),
+    x: stream.at.x + s.random.between(-4, 4),
+    y: stream.at.y + s.random.between(-3, 3),
+    hp: spec.hp,
+    maxHp: spec.hp,
+    target: null,
+    route: [],
+    wall: null,
+    cooldown: s.random.between(0.1, 0.4),
+    attackAt: -1,
+    facing: 1,
+    diedAt: null,
+    spread: ((i % spec.squad) - (spec.squad - 1) / 2) / Math.max(1, spec.squad - 1),
+    bornAt: s.time,
+    moving: false,
+  });
+  s.stock[stream.kind]--;
+  if (s.stock[stream.kind] <= 0) s.selected = nextKind(s, stream.kind) ?? stream.kind;
+  spawnBurst(s, s.random, stream.at.x, stream.at.y, '#d9c79b', { count: 5, speed: 50, size: 3, lifetime: 0.35 });
+};
+
+/** Lets the next troop out of every deploy point that is due; a held finger keeps the stream going. */
+const stepStreams = (s: Battle) => {
+  for (const stream of s.streams) {
+    while (stream.left > 0 && s.time >= stream.next) {
+      if (s.stock[stream.kind] <= 0) {
+        stream.left = 0;
+        break;
+      }
+      spawn(s, stream);
+      stream.left--;
+      stream.next += STREAM_GAP[stream.kind];
+      if (!stream.left && stream.held && s.stock[stream.kind] > 0) stream.left = 1;
+    }
+  }
+  s.streams = s.streams.filter((stream) => stream.left > 0);
+};
+
+/** Sends a squad of the selected card from `at`; its troops come out one after another. */
 export const deploy = (s: Battle, at: Point, auto = false) => {
   const kind = nextKind(s, s.selected);
-  if (!kind) return false;
-  const spec = UNITS[kind];
-  const count = Math.min(spec.squad, s.stock[kind]);
-  const p = deployPoint(s, at);
-  for (let i = 0; i < count; i++) {
-    const angle = (i / count) * Math.PI * 2 + s.random.between(-0.4, 0.4);
-    const ring = count === 1 ? 0 : s.random.between(9, 17);
-    s.units.push({
-      id: s.nextId++,
-      kind,
-      variant: s.random.integer(0, 3),
-      x: p.x + Math.cos(angle) * ring,
-      y: p.y + Math.sin(angle) * ring * 0.6,
-      hp: spec.hp,
-      maxHp: spec.hp,
-      target: null,
-      route: [],
-      wall: null,
-      cooldown: s.random.between(0.1, 0.4),
-      attackAt: -1,
-      facing: 1,
-      diedAt: null,
-      spread: (i - (count - 1) / 2) / Math.max(1, count - 1),
-      bornAt: s.time,
-      moving: false,
-    });
-  }
-  s.stock[kind] -= count;
-  if (s.stock[kind] <= 0) s.selected = nextKind(s, kind) ?? kind;
-  spawnBurst(s, s.random, p.x, p.y, '#d9c79b', { count: 14, speed: 70, size: 4, lifetime: 0.5 });
+  if (!kind) return null;
+  const stream: Stream = {
+    kind,
+    at: deployPoint(s, at),
+    left: Math.min(UNITS[kind].squad, s.stock[kind]),
+    index: 0,
+    next: s.time,
+    held: false,
+  };
+  s.streams.push(stream);
+  stepStreams(s);
+  spawnBurst(s, s.random, stream.at.x, stream.at.y, '#d9c79b', { count: 12, speed: 70, size: 4, lifetime: 0.5 });
   if (!s.deploys) cue(s, 'music');
   s.deploys++;
   if (!auto) s.idle = 0;
   s.wipedAt = null;
   cue(s, 'tap');
-  return true;
+  return stream;
 };
 
 const finish = (s: Battle, outcome: 'won' | 'lost') => {
@@ -423,8 +477,21 @@ const finish = (s: Battle, outcome: 'won' | 'lost') => {
   cue(s, outcome === 'won' ? 'win' : 'lose');
 };
 
+const release = (s: Battle) => {
+  if (s.holding) s.holding.held = false;
+  s.holding = null;
+};
+
 export const handlePointer = (s: Battle, e: GamePointerEvent) => {
-  if (e.phase !== 'down' || finished(s)) return;
+  if (e.phase === 'move') {
+    if (s.holding && !finished(s)) s.holding.at = deployPoint(s, e);
+    return;
+  }
+  if (e.phase !== 'down') {
+    release(s);
+    return;
+  }
+  if (finished(s)) return;
   if (inside(e, endButton(s))) {
     finish(s, s.badges.some((b) => b !== null) ? 'won' : 'lost');
     return;
@@ -438,7 +505,11 @@ export const handlePointer = (s: Battle, e: GamePointerEvent) => {
     s.idle = 0;
     return;
   }
-  deploy(s, e);
+  release(s);
+  const stream = deploy(s, e);
+  if (!stream) return;
+  stream.held = true;
+  s.holding = stream;
 };
 
 const awardBadge = (s: Battle, index: number) => {
@@ -475,11 +546,11 @@ const destroy = (s: Battle, t: Target) => {
     s.debris.push({
       x: top.x + push * size * 0.3,
       y: top.y + s.random.between(-8, 8),
-      vx: push * s.random.between(60, 150) * (size / 44),
-      vy: -s.random.between(130, 280),
+      vx: push * s.random.between(60, 170) * (size / 44),
+      vy: -s.random.between(200, 420),
       angle: s.random.between(0, Math.PI),
       spin: s.random.between(-14, 14),
-      size: s.random.between(1.4, 3.4) * (0.6 + size / 110),
+      size: s.random.between(1.6, 3.8) * (0.6 + size / 110),
       color: DEBRIS_COLORS[s.random.integer(0, DEBRIS_COLORS.length)],
       land: ground + s.random.between(-14, 16),
       age: 0,
@@ -491,7 +562,11 @@ const destroy = (s: Battle, t: Target) => {
   s.shake = Math.max(s.shake, t.kind === 'center' ? 0.7 : 0.35);
   cue(s, 'boom');
   const percent = destruction(s);
+  if (t.kind === 'market' && s.targets.every((other) => other.kind !== 'market' || other.destroyedAt !== null)) {
+    s.banners.push({ kind: 'gold', at: s.time, percent });
+  }
   if (t.kind === 'center') {
+    s.banners.push({ kind: 'center', at: s.time, percent });
     s.centerDownAt = s.time;
     awardBadge(s, 0);
     if (s.elapsed <= QUICK_VICTORY_SECONDS) awardBadge(s, 1);
@@ -774,27 +849,26 @@ const stepShots = (s: Battle, dt: number) => {
   s.shots = s.shots.filter((shot) => shot.age < shot.duration);
 };
 
+export const RUBBLE_BURN = 4;
 const FIRES: Record<TargetKind, number> = { center: 5, market: 3, farm: 3, house: 2, tower: 2 };
 
 /** Where a building burns: spots scattered across its roof, fixed per building. */
 export const firePoints = (t: Target): Point[] => {
-  const count = FIRES[t.kind];
+  const fallen = t.destroyedAt !== null;
+  const count = fallen ? Math.ceil(FIRES[t.kind] / 2) : FIRES[t.kind];
   const points: Point[] = [];
   for (let i = 0; i < count; i++) {
     const across = count === 1 ? 0.5 : 0.22 + (0.56 * i) / (count - 1);
     const jitter = Math.sin((i + 1) * 12.9898 + t.rect.x * 0.7) * 0.5;
-    const lift = (t.kind === 'tower' ? 0.28 : 0.36) + 0.1 * jitter;
+    const lift = fallen ? 0.8 + 0.06 * jitter : (t.kind === 'tower' ? 0.28 : 0.36) + 0.1 * jitter;
     points.push({ x: t.rect.x + t.rect.w * (across + jitter * 0.08), y: t.rect.y + t.rect.h * lift });
   }
   return points;
 };
 
-/** How hard a building burns: from 70% health down, and fiercely right after it falls. */
+/** How hard a building burns: from 70% health down; its rubble smoulders out within seconds. */
 export const burn = (s: Battle, t: Target) => {
-  if (t.destroyedAt !== null) {
-    const since = s.time - t.destroyedAt;
-    return Math.max(0.35, 1 - since / 9);
-  }
+  if (t.destroyedAt !== null) return Math.max(0, 0.8 * (1 - (s.time - t.destroyedAt) / RUBBLE_BURN));
   return Math.max(0, Math.min(1, (0.72 - t.hp / t.maxHp) / 0.5));
 };
 
@@ -840,6 +914,22 @@ const stepLoot = (s: Battle, dt: number) => {
 
 export const LOOT_FLIGHT = 0.75;
 
+/** A troop that walks onto a hidden trap springs it: everyone close by is hurt. */
+const stepTraps = (s: Battle, alive: Unit[]) => {
+  for (const trap of s.traps) {
+    if (trap.firedAt !== null || !alive.some((u) => distance(u, trap.at) <= TRAP.trigger)) continue;
+    trap.firedAt = s.time;
+    for (const u of alive) {
+      if (distance(u, trap.at) > TRAP.reach) continue;
+      u.hp -= TRAP.damage;
+      if (u.hp <= 0) u.diedAt = s.time;
+    }
+    spawnBurst(s, s.random, trap.at.x, trap.at.y, '#cdbb92', { count: 14, speed: 90, size: 3, lifetime: 0.5 });
+    s.shake = Math.max(s.shake, 0.15);
+    cue(s, 'hit');
+  }
+};
+
 const stepDebris = (s: Battle, dt: number) => {
   for (const d of s.debris) {
     d.age += dt;
@@ -867,15 +957,18 @@ export const step = (s: Battle, dt: number) => {
   stepSmoke(s, dt);
   stepLoot(s, dt);
   if (finished(s)) {
+    release(s);
     s.endTime += dt;
     stepShots(s, dt);
     return;
   }
   s.elapsed += dt;
   s.idle += dt;
+  if (s.holding) s.idle = 0;
   if (s.idle >= AUTO_DEPLOY_AFTER && s.centerDownAt === null && deploy(s, hintPoint(s), true)) {
     s.idle = AUTO_DEPLOY_AFTER - 3.2;
   }
+  if (s.centerDownAt === null) stepStreams(s);
   const alive = aliveUnits(s);
   alive.forEach((u) => stepUnit(s, u, dt));
   const before = alive.map((u) => ({ x: u.x, y: u.y }));
@@ -883,6 +976,7 @@ export const step = (s: Battle, dt: number) => {
   alive.forEach((u, i) => {
     if (wallBetween(s, before[i], u)) Object.assign(u, before[i]);
   });
+  stepTraps(s, alive);
   stepDefenses(s, dt);
   stepShots(s, dt);
   s.units = s.units.filter((u) => u.diedAt === null || s.time - u.diedAt < CORPSE_SECONDS);

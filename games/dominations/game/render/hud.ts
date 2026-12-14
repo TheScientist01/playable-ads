@@ -1,6 +1,6 @@
 import { roundRectPath } from '../../../../runtime/canvas-text';
 import { drawHintRibbon, drawTapHint } from '../../../../runtime/tutorial-hand';
-import { ENEMY, ROUND_SECONDS, STAGE, UNIT_KINDS } from '../config';
+import { ENEMY, ROUND_SECONDS, STAGE, UNIT_KINDS, VICTORY_DELAY } from '../config';
 import {
   availableLoot,
   cardRect,
@@ -11,6 +11,7 @@ import {
   introVisible,
   showHint,
   trayTop,
+  type Banner,
   type Battle,
 } from '../session';
 
@@ -46,25 +47,33 @@ const drawResources = (c: CanvasRenderingContext2D, s: Battle, { art }: RenderIn
   meter(c, x + 42, 81, 104, s.shownFood / LOOT_CAPACITY.food, '#ffbd73', '#d8641c');
 };
 
-const drawEndButton = (c: CanvasRenderingContext2D, s: Battle, label: string) => {
+/** Red "End Battle" until the Town Center falls; then, as in the game, a green "Return Home". */
+const BUTTON = {
+  end: { top: '#f0663a', middle: '#cf3420', bottom: '#9c1d12', edge: '#4a0c05' },
+  home: { top: '#8fdc4a', middle: '#4fa82a', bottom: '#2f7418', edge: '#163a08' },
+};
+
+const drawEndButton = (c: CanvasRenderingContext2D, s: Battle, { copy }: RenderInput) => {
   const { x, y, w, h } = endButton(s);
+  const home = s.centerDownAt !== null;
+  const colors = home ? BUTTON.home : BUTTON.end;
   roundRectPath(c, x, y + 2, w, h, 7);
   c.fillStyle = 'rgba(30, 6, 2, 0.6)';
   c.fill();
   const gradient = c.createLinearGradient(0, y, 0, y + h);
-  gradient.addColorStop(0, '#f0663a');
-  gradient.addColorStop(0.5, '#cf3420');
-  gradient.addColorStop(1, '#9c1d12');
+  gradient.addColorStop(0, colors.top);
+  gradient.addColorStop(0.5, colors.middle);
+  gradient.addColorStop(1, colors.bottom);
   roundRectPath(c, x, y, w, h, 7);
   c.fillStyle = gradient;
   c.fill();
-  c.strokeStyle = '#4a0c05';
+  c.strokeStyle = colors.edge;
   c.lineWidth = 2;
   c.stroke();
   roundRectPath(c, x + 4, y + 3, w - 8, h * 0.36, 5);
   c.fillStyle = 'rgba(255, 210, 170, 0.28)';
   c.fill();
-  text(c, label, x + w / 2, y + h / 2 + 1, { size: 18, align: 'center', maxWidth: w - 14 });
+  text(c, home ? copy.returnHome : copy.endBattle, x + w / 2, y + h / 2 + 1, { size: 18, align: 'center', maxWidth: w - 14 });
 };
 
 const clock = (seconds: number) => {
@@ -240,10 +249,71 @@ const drawHint = (c: CanvasRenderingContext2D, s: Battle, { copy }: RenderInput)
 export const drawHud = (c: CanvasRenderingContext2D, s: Battle, input: RenderInput) => {
   drawTopShade(c, s);
   drawResources(c, s, input);
-  drawEndButton(c, s, input.copy.endBattle);
+  drawEndButton(c, s, input);
   drawTimer(c, s, input);
   drawEnemy(c, s, input);
   drawDestruction(c, s, input);
   drawCards(c, s, input);
   drawHint(c, s, input);
+};
+
+const BANNER_SECONDS: Record<Banner['kind'], number> = { center: VICTORY_DELAY, gold: 2.2 };
+const clamp01 = (t: number) => Math.max(0, Math.min(1, t));
+
+/** A dark band across the screen, fading out toward both edges, with thin gold rules. */
+const band = (c: CanvasRenderingContext2D, s: Battle, y: number, h: number) => {
+  const { left, right } = s.view;
+  const shade = c.createLinearGradient(left, 0, right, 0);
+  shade.addColorStop(0, 'rgba(12, 8, 4, 0)');
+  shade.addColorStop(0.25, 'rgba(12, 8, 4, 0.74)');
+  shade.addColorStop(0.75, 'rgba(12, 8, 4, 0.74)');
+  shade.addColorStop(1, 'rgba(12, 8, 4, 0)');
+  c.fillStyle = shade;
+  c.fillRect(left, y - h / 2, right - left, h);
+  const rule = c.createLinearGradient(left, 0, right, 0);
+  rule.addColorStop(0, 'rgba(230, 184, 90, 0)');
+  rule.addColorStop(0.5, 'rgba(240, 200, 110, 0.9)');
+  rule.addColorStop(1, 'rgba(230, 184, 90, 0)');
+  c.fillStyle = rule;
+  c.fillRect(left, y - h / 2, right - left, 2);
+  c.fillRect(left, y + h / 2 - 2, right - left, 2);
+};
+
+const titleGold = (c: CanvasRenderingContext2D, top: number, bottom: number) => {
+  const gradient = c.createLinearGradient(0, top, 0, bottom);
+  gradient.addColorStop(0, '#fff3b0');
+  gradient.addColorStop(1, '#e2a628');
+  return gradient;
+};
+
+/** The game's mid-raid callouts: the Town Center falling, and the bonus for every gold building. */
+export const drawBanners = (c: CanvasRenderingContext2D, s: Battle, { copy }: RenderInput) => {
+  for (const banner of s.banners) {
+    const age = s.time - banner.at;
+    const life = BANNER_SECONDS[banner.kind];
+    if (age > life) continue;
+    const pop = 0.8 + 0.2 * clamp01(age / 0.18);
+    const x = STAGE.width / 2;
+    c.save();
+    c.globalAlpha = clamp01(age / 0.15) * clamp01((life - age) / 0.3);
+    if (banner.kind === 'center') {
+      const y = STAGE.height * 0.42;
+      band(c, s, y, 132);
+      text(c, copy.bannerDamage.replace('{percent}', String(banner.percent)), x, y - 46, {
+        size: 17,
+        italic: true,
+        align: 'center',
+        fill: LABEL_GOLD,
+      });
+      const ring = 1 + 0.35 * Math.max(0, 1 - age / 0.3);
+      drawBadge(c, x, y - 6, 22 * pop, 0, true, ring);
+      text(c, copy.bannerCenter, x, y + 38, { size: 31 * pop, align: 'center', fill: titleGold(c, y + 22, y + 54), maxWidth: 560 });
+    } else {
+      const y = 150;
+      band(c, s, y, 70);
+      text(c, copy.bannerBonus, x, y - 14, { size: 24 * pop, align: 'center', fill: titleGold(c, y - 28, y), maxWidth: 400 });
+      text(c, copy.bannerGold, x, y + 15, { size: 19 * pop, align: 'center', maxWidth: 520 });
+    }
+    c.restore();
+  }
 };

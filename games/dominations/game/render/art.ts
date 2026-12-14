@@ -5,7 +5,7 @@ export type Sprite = { image: HTMLImageElement | undefined; facesRight: boolean;
 
 export type BattleArt = {
   battlefield?: HTMLImageElement;
-  ruins?: HTMLImageElement;
+  rubble?: HTMLImageElement;
   wallRubble?: HTMLImageElement;
   wallCutout?: HTMLImageElement;
   fire?: HTMLImageElement;
@@ -17,6 +17,7 @@ export type BattleArt = {
 
 export type BattleCopy = {
   endBattle: string;
+  returnHome: string;
   timeRemaining: string;
   quickVictory: string;
   availableLoot: string;
@@ -24,6 +25,12 @@ export type BattleCopy = {
   hintDeploy: string;
   hintMore: string;
   goal: string;
+  bannerDamage: string;
+  bannerCenter: string;
+  bannerBonus: string;
+  bannerGold: string;
+  trapSpikes: string;
+  trapCaltrops: string;
   victory: string;
   defeat: string;
   loot: string;

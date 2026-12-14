@@ -5,8 +5,8 @@ export const STAGE = { width: 960, height: 540 };
 /** The battlefield painting is 1280×720; the stage shows it at this scale. */
 export const PLATE_SCALE = 0.75;
 export const ROUND_SECONDS = 90;
-/** The battle ends this long after the Town Center falls, so the last blast plays out. */
-export const VICTORY_DELAY = 1.7;
+/** The battle ends this long after the Town Center falls: its banner plays out first. */
+export const VICTORY_DELAY = 2.6;
 export const DEFEAT_DELAY = 1.5;
 export const RESULT_REVEAL = 0.55;
 /** A viewer who never taps still sees the raid: squads march in on their own. */
@@ -34,6 +34,9 @@ export const UNITS: Record<UnitKind, UnitSpec> = {
   rider: { squad: 3, stock: 9, hp: 110, speed: 72, range: 62, damage: 18, cooldown: 1, ranged: true },
 };
 
+/** Troops leave the deploy point one at a time, this many seconds apart, so a squad marches in file. */
+export const STREAM_GAP: Record<UnitKind, number> = { infantry: 0.3, archer: 0.3, rider: 0.36 };
+
 export type TargetKind = 'tower' | 'house' | 'market' | 'farm' | 'center';
 
 export type TargetSpec = {
@@ -57,6 +60,25 @@ export const TARGET_SPECS: readonly TargetSpec[] = [
   { key: 'house-top', kind: 'house', plate: [940, 15, 1025, 100] },
   { key: 'house-right', kind: 'house', plate: [1205, 195, 1280, 285] },
 ];
+
+/**
+ * What each building leaves when it falls, one tile per building in `rubble.webp`:
+ * atlas x, atlas y, plate x, plate y, width, height (plate pixels).
+ */
+export const RUBBLE_ATLAS: Readonly<Record<string, readonly [number, number, number, number, number, number]>> = {
+  'tower-left': [651, 0, 594, 350, 134, 162],
+  'tower-right': [346, 0, 998, 356, 119, 176],
+  'house-a': [207, 301, 588, 250, 114, 114],
+  'house-b': [523, 301, 678, 306, 109, 106],
+  'house-c': [0, 301, 768, 366, 104, 116],
+  'house-d': [106, 301, 833, 396, 99, 116],
+  farm: [467, 0, 470, 138, 182, 169],
+  'market-left': [787, 0, 578, 63, 194, 149],
+  'market-top': [634, 301, 708, 0, 214, 87],
+  center: [0, 0, 748, 73, 344, 299],
+  'house-top': [412, 301, 928, 3, 109, 109],
+  'house-right': [323, 301, 1193, 183, 87, 114],
+};
 
 export const BUILDING: Record<TargetKind, { hp: number; gold: number; food: number }> = {
   tower: { hp: 4000, gold: 0, food: 0 },
@@ -127,6 +149,9 @@ export const WALL_SECTION = 52;
 export const WALL_HP = 650;
 /** How far the painted wall reaches above and below its collision line. */
 export const WALL_BAND = { above: 58 * PLATE_SCALE, below: 14 * PLATE_SCALE };
+/** Hidden traps just inside each tower's breach, sprung by the first troop through. */
+export const TRAPS: Readonly<Record<string, 'spikes' | 'caltrops'>> = { 'tower-left': 'spikes', 'tower-right': 'caltrops' };
+export const TRAP = { depth: 30, trigger: 16, reach: 30, damage: 34 };
 /** Troops may only land this far outside the walls. */
 export const DEPLOY_MARGIN = 30;
 export const FIRST_DEPLOY_HINT: Point = { x: 390, y: 420 };
