@@ -20,6 +20,7 @@ import {
 
 import {
   BADGE_ICON,
+  drawGameButton,
   drawIcon,
   formatNumber,
   INK,
@@ -68,38 +69,10 @@ const drawResources = (c: CanvasRenderingContext2D, s: Battle, { art }: RenderIn
 };
 
 /** Red "End Battle" until the Town Center falls; then, as in the game, a green "Return Home". */
-const BUTTON = {
-  end: { top: '#ff7c40', middle: '#ec4a1e', bottom: '#bf2a10', edge: '#5c1405' },
-  home: { top: '#a8ec5c', middle: '#62bf2e', bottom: '#3c8f1c', edge: '#1f4d0c' },
-};
-
 const drawEndButton = (c: CanvasRenderingContext2D, s: Battle, { copy }: RenderInput) => {
   const { x, y, w, h } = endButton(s);
   const home = s.centerDownAt !== null;
-  const colors = home ? BUTTON.home : BUTTON.end;
-  roundRectPath(c, x, y + 2, w, h, 4);
-  c.fillStyle = 'rgba(0, 0, 0, 0.45)';
-  c.fill();
-  const gradient = c.createLinearGradient(0, y, 0, y + h);
-  gradient.addColorStop(0, colors.top);
-  gradient.addColorStop(0.55, colors.middle);
-  gradient.addColorStop(1, colors.bottom);
-  roundRectPath(c, x, y, w, h, 4);
-  c.fillStyle = gradient;
-  c.fill();
-  c.strokeStyle = colors.edge;
-  c.lineWidth = 1.5;
-  c.stroke();
-  roundRectPath(c, x + 2, y + 2, w - 4, h * 0.42, 3);
-  c.fillStyle = 'rgba(255, 236, 210, 0.3)';
-  c.fill();
-  text(c, home ? copy.returnHome : copy.endBattle, x + w / 2, y + h / 2 + 1, {
-    size: 15.5,
-    fill: '#fffbe8',
-    stroke: 0.14,
-    align: 'center',
-    maxWidth: w - 12,
-  });
+  drawGameButton(c, home ? copy.returnHome : copy.endBattle, x, y, w, h, home ? 'green' : 'red', 14.5);
 };
 
 const clock = (seconds: number) => {

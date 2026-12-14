@@ -362,7 +362,7 @@ export const traySlot = (s: Battle, index: number): Rect => ({
 
 export const cardRect = (s: Battle, kind: UnitKind): Rect => traySlot(s, UNIT_KINDS.indexOf(kind));
 
-export const endButton = (s: Battle): Rect => ({ x: hudLeft(s), y: 38, w: 118, h: 26 });
+export const endButton = (s: Battle): Rect => ({ x: hudLeft(s), y: 38, w: 124, h: 26 });
 
 const inside = (p: Point, r: Rect) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
 

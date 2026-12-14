@@ -1,9 +1,8 @@
-import { roundRectPath } from '../../../../runtime/canvas-text';
 import { drawTapHint } from '../../../../runtime/tutorial-hand';
 import { GOLD_BONUS, REWARD_CROWNS, RESULT_REVEAL, STAGE, UNIT_KINDS } from '../config';
 import { destruction, INTRO_SECONDS, introVisible, type Battle } from '../session';
 
-import { BADGE_ICON, drawIcon, formatNumber, LABEL_GOLD, text, VICTORY_ICON, type BattleCopy, type RenderInput } from './art';
+import { BADGE_ICON, drawGameButton, drawIcon, formatNumber, LABEL_GOLD, text, VICTORY_ICON, type BattleCopy, type RenderInput } from './art';
 
 const easeOutBack = (t: number) => 1 + 2.4 * Math.pow(t - 1, 3) + 1.4 * Math.pow(t - 1, 2);
 const clamp01 = (t: number) => Math.max(0, Math.min(1, t));
@@ -140,23 +139,7 @@ const drawCta = (c: CanvasRenderingContext2D, label: string, time: number) => {
   c.save();
   c.translate(x + w / 2, y + h / 2);
   c.scale(pulse, pulse);
-  roundRectPath(c, -w / 2, -h / 2 + 3, w, h, 5);
-  c.fillStyle = '#163a06';
-  c.fill();
-  const fill = c.createLinearGradient(0, -h / 2, 0, h / 2);
-  fill.addColorStop(0, '#8fe04a');
-  fill.addColorStop(0.5, '#4fae22');
-  fill.addColorStop(1, '#2f7a12');
-  roundRectPath(c, -w / 2, -h / 2, w, h, 5);
-  c.fillStyle = fill;
-  c.fill();
-  c.lineWidth = 2;
-  c.strokeStyle = '#1c4a08';
-  c.stroke();
-  roundRectPath(c, -w / 2 + 4, -h / 2 + 3, w - 8, h * 0.34, 3);
-  c.fillStyle = 'rgba(255, 255, 255, 0.22)';
-  c.fill();
-  text(c, label, 0, 1, { size: 23, align: 'center', maxWidth: w - 24 });
+  drawGameButton(c, label, -w / 2, -h / 2, w, h, 'green', 23);
   c.restore();
 };
 
