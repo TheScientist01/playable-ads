@@ -1,0 +1,40 @@
+{
+  "models": {
+    "play": [
+      { "backend": "anthropic", "model": "claude-opus-5-5" },
+      { "backend": "claude-cli", "model": "claude-opus-5-5" }
+    ],
+    "asset": [
+      { "backend": "openai", "model": "gpt-6.3-astra" },
+      { "backend": "cursor-cli", "model": "gpt-6.3-astra-high" },
+      { "backend": "gemini", "model": "gemini-4" },
+      { "backend": "claude-cli", "model": "claude-opus-5-5" }
+    ],
+    "video": [
+      { "backend": "openai", "model": "gpt-6.3-astra" },
+      { "backend": "cursor-cli", "model": "gpt-6.3-astra-high" },
+      { "backend": "gemini", "model": "gemini-4" },
+      { "backend": "claude-cli", "model": "claude-opus-5-5" }
+    ],
+    "code": [{ "backend": "claude-cli", "model": "claude-opus-5-5" }]
+  },
+  "emulator": {
+    "avd": "factory",
+    "image": "system-images;android-36;google_apis;arm64-v8a",
+    "device": "pixel_7",
+    "bootTimeoutSeconds": 240
+  },
+  "play": {
+    "maxSteps": 400,
+    "maxMinutes": 45,
+    "rounds": 3,
+    "stuckRepeats": 4,
+    "segmentSeconds": 170,
+    "modelImageWidth": 1024,
+    "settleMs": 1200
+  },
+  "harvest": { "maxFileMb": 300, "maxTotalMb": 4000 },
+  "catalog": { "minSide": 16, "batch": 48 },
+  "understand": { "fps": 1, "maxFrames": 160, "moments": 4 },
+  "verify": { "maxBytes": 5000000 }
+}
