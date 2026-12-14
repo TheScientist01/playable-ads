@@ -1,0 +1,696 @@
+import { spawnBurst, spawnFloater, stepEffectsLayer, type EffectsLayer } from '../../../runtime/effects';
+import { createRandom, type Random } from '../../../runtime/random';
+import {
+  AUTO_DEPLOY_AFTER,
+  BUILDING,
+  DEFEAT_DELAY,
+  DEFENSE,
+  DEPLOY_MARGIN,
+  DEPLOY_X,
+  FIRST_DEPLOY_HINT,
+  PLATE_SCALE,
+  QUICK_VICTORY_SECONDS,
+  RESULT_REVEAL,
+  ROUND_SECONDS,
+  STAGE,
+  TARGET_SPECS,
+  TRAY_HEIGHT,
+  UNIT_KINDS,
+  UNITS,
+  VICTORY_DELAY,
+  WALL,
+  type TargetKind,
+  type UnitKind,
+} from './config';
+
+import type { SoundCue } from '../../../runtime/sound';
+import type { GamePointerEvent, MiniGamePhase, Point } from '../../../runtime/types';
+
+export type Rect = { x: number; y: number; w: number; h: number };
+
+export type Target = {
+  key: string;
+  kind: TargetKind;
+  rect: Rect;
+  /** Where troops aim: the middle of the footprint. */
+  anchor: Point;
+  radius: number;
+  hp: number;
+  maxHp: number;
+  gold: number;
+  food: number;
+  goldTotal: number;
+  foodTotal: number;
+  destroyedAt: number | null;
+  hitAt: number;
+  cooldown: number;
+};
+
+export type Unit = {
+  id: number;
+  kind: UnitKind;
+  variant: number;
+  x: number;
+  y: number;
+  hp: number;
+  maxHp: number;
+  target: string | null;
+  via: Point | null;
+  cooldown: number;
+  attackAt: number;
+  facing: 1 | -1;
+  diedAt: number | null;
+  /** Fans a squad around its target instead of stacking it on one spot. */
+  spread: number;
+  bornAt: number;
+  moving: boolean;
+};
+
+export type Shot = {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  age: number;
+  duration: number;
+  arc: number;
+  hostile: boolean;
+  unitId?: number;
+  targetKey?: string;
+  damage: number;
+};
+
+export type Smoke = { x: number; y: number; vx: number; vy: number; size: number; age: number; life: number; tone: number };
+export type Blast = { x: number; y: number; ground: number; size: number; age: number; seed: number };
+export type Debris = {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  angle: number;
+  spin: number;
+  size: number;
+  color: string;
+  land: number;
+  age: number;
+};
+export type LootFly = { kind: 'gold' | 'food'; x: number; y: number; age: number };
+export type View = { left: number; top: number; right: number; bottom: number };
+
+export type Battle = EffectsLayer & {
+  phase: MiniGamePhase;
+  time: number;
+  elapsed: number;
+  units: Unit[];
+  targets: Target[];
+  shots: Shot[];
+  smoke: Smoke[];
+  blasts: Blast[];
+  debris: Debris[];
+  loot: LootFly[];
+  selected: UnitKind;
+  stock: Record<UnitKind, number>;
+  gold: number;
+  food: number;
+  shownGold: number;
+  shownFood: number;
+  idle: number;
+  shake: number;
+  deploys: number;
+  /** Battle time each badge was earned: Town Center, Quick Victory, 50%, 75%, 100%. */
+  badges: (number | null)[];
+  centerDownAt: number | null;
+  wipedAt: number | null;
+  endTime: number;
+  cues: SoundCue[];
+  cueAt: Partial<Record<SoundCue, number>>;
+  random: Random;
+  nextId: number;
+  /** The visible stage area, written by the renderer so the tray can sit on the screen's edge. */
+  view: View;
+};
+
+const CUE_GAP: Partial<Record<SoundCue, number>> = { hit: 0.11, whoosh: 0.09, coin: 0.12, boom: 0.15 };
+const ARROW_SPEED = 380;
+const BOLT_SPEED = 460;
+const SEPARATION = 13;
+const CORPSE_SECONDS = 1.3;
+export const BLAST_SECONDS = 1.6;
+export const DEBRIS_SECONDS = 2.2;
+const DEBRIS_GRAVITY = 560;
+const DEBRIS_COLORS = ['#5b3a24', '#7a4a2a', '#8d8a82', '#a9a397', '#b4532f', '#c4672f', '#3b2a1f'];
+const BLAST_SIZE: Record<TargetKind, number> = { tower: 44, house: 34, market: 42, farm: 36, center: 70 };
+export const GOLD_ICON: Point = { x: 30, y: 30 };
+export const FOOD_ICON: Point = { x: 30, y: 72 };
+
+const toRect = ([x0, y0, x1, y1]: readonly [number, number, number, number]): Rect => ({
+  x: x0 * PLATE_SCALE,
+  y: y0 * PLATE_SCALE,
+  w: (x1 - x0) * PLATE_SCALE,
+  h: (y1 - y0) * PLATE_SCALE,
+});
+
+const createTargets = (): Target[] =>
+  TARGET_SPECS.map((spec) => {
+    const rect = toRect(spec.plate);
+    const building = BUILDING[spec.kind];
+    return {
+      key: spec.key,
+      kind: spec.kind,
+      rect,
+      anchor: { x: rect.x + rect.w / 2, y: rect.y + rect.h * (spec.kind === 'tower' ? 0.66 : 0.6) },
+      radius: Math.min(rect.w, rect.h) * (spec.kind === 'center' ? 0.36 : 0.3),
+      hp: building.hp,
+      maxHp: building.hp,
+      gold: building.gold,
+      food: building.food,
+      goldTotal: building.gold,
+      foodTotal: building.food,
+      destroyedAt: null,
+      hitAt: -1,
+      cooldown: 0.6,
+    };
+  });
+
+export const createBattle = (seed: number): Battle => ({
+  phase: 'playing',
+  time: 0,
+  elapsed: 0,
+  units: [],
+  targets: createTargets(),
+  shots: [],
+  smoke: [],
+  blasts: [],
+  debris: [],
+  loot: [],
+  selected: 'infantry',
+  stock: { infantry: UNITS.infantry.stock, archer: UNITS.archer.stock, rider: UNITS.rider.stock },
+  gold: 0,
+  food: 0,
+  shownGold: 0,
+  shownFood: 0,
+  idle: 0,
+  shake: 0,
+  deploys: 0,
+  badges: [null, null, null, null, null],
+  centerDownAt: null,
+  wipedAt: null,
+  endTime: 0,
+  cues: [],
+  cueAt: {},
+  random: createRandom(seed),
+  nextId: 1,
+  particles: [],
+  floaters: [],
+  view: { left: 0, top: 0, right: STAGE.width, bottom: STAGE.height },
+});
+
+export const startBattle = (s: Battle) => {
+  s.phase = 'playing';
+};
+
+const cue = (s: Battle, sound: SoundCue) => {
+  const gap = CUE_GAP[sound] ?? 0;
+  const last = s.cueAt[sound];
+  if (last !== undefined && s.time - last < gap) return;
+  s.cueAt[sound] = s.time;
+  s.cues.push(sound);
+};
+
+const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+
+export const wallY = (x: number) => {
+  for (let i = 1; i < WALL.length; i++) {
+    const a = WALL[i - 1];
+    const b = WALL[i];
+    if (x <= b.x || i === WALL.length - 1) {
+      const t = (x - a.x) / (b.x - a.x);
+      return a.y + (b.y - a.y) * Math.max(0, Math.min(1, t));
+    }
+  }
+  return WALL[0].y;
+};
+
+export const isOutside = (p: Point) => p.y > wallY(p.x) - 3;
+
+/** The tray hugs the bottom of the screen; very tall screens keep it near the meadow. */
+export const trayTop = (s: Battle) => Math.min(s.view.bottom, STAGE.height + 220) - TRAY_HEIGHT;
+
+const CARD = { width: 80, height: 121, gap: 10 };
+
+export const cardRect = (s: Battle, kind: UnitKind): Rect => {
+  const index = UNIT_KINDS.indexOf(kind);
+  const total = UNIT_KINDS.length * CARD.width + (UNIT_KINDS.length - 1) * CARD.gap;
+  return {
+    x: STAGE.width - 12 - total + index * (CARD.width + CARD.gap),
+    y: trayTop(s) + 8,
+    w: CARD.width,
+    h: CARD.height,
+  };
+};
+
+export const END_BUTTON: Rect = { x: 12, y: 100, w: 132, h: 36 };
+
+const inside = (p: Point, r: Rect) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
+
+/** Snaps a tap to the nearest spot in the meadow, outside the walls and above the tray. */
+export const deployPoint = (s: Battle, p: Point): Point => {
+  const x = Math.max(DEPLOY_X.min, Math.min(DEPLOY_X.max, p.x));
+  const low = trayTop(s) - 18;
+  const high = Math.min(low, wallY(x) + DEPLOY_MARGIN);
+  return { x, y: Math.max(high, Math.min(low, p.y)) };
+};
+
+export const finished = (s: Battle) => s.phase === 'won' || s.phase === 'lost';
+export const resultVisible = (s: Battle) => finished(s) && s.endTime >= RESULT_REVEAL;
+export const isStoreTarget = (s: Battle) => resultVisible(s) && s.endTime >= RESULT_REVEAL + 0.45;
+export const aliveUnits = (s: Battle) => s.units.filter((u) => u.diedAt === null);
+export const destruction = (s: Battle) =>
+  Math.round((100 * s.targets.filter((t) => t.destroyedAt !== null).length) / s.targets.length);
+export const quickVictoryLeft = (s: Battle) =>
+  s.centerDownAt !== null ? 0 : Math.max(0, 1 - s.elapsed / QUICK_VICTORY_SECONDS);
+export const availableLoot = (s: Battle) => ({
+  gold: s.targets.reduce((sum, t) => sum + t.gold, 0),
+  food: s.targets.reduce((sum, t) => sum + t.food, 0),
+});
+
+const nextKind = (s: Battle, from: UnitKind) =>
+  [from, ...UNIT_KINDS].find((kind) => s.stock[kind] > 0) ?? null;
+
+export const hintPoint = (s: Battle): Point => {
+  if (!s.deploys) return FIRST_DEPLOY_HINT;
+  const tower = s.targets.find((t) => t.kind === 'tower' && t.destroyedAt === null && t.anchor.x > 270)
+    ?? s.targets.find((t) => t.kind === 'tower' && t.destroyedAt === null);
+  const x = tower ? tower.anchor.x * 0.8 + 54 : 300;
+  return deployPoint(s, { x, y: 660 });
+};
+
+export const INTRO_SECONDS = 2.8;
+export const introVisible = (s: Battle) => s.time < INTRO_SECONDS + 0.4 && s.deploys <= 1;
+
+export const hasTroops = (s: Battle) => UNIT_KINDS.some((kind) => s.stock[kind] > 0);
+
+export const showHint = (s: Battle) =>
+  s.phase === 'playing' && s.centerDownAt === null && hasTroops(s) && (s.deploys === 0 || s.idle > 2.4);
+
+export const deploy = (s: Battle, at: Point, auto = false) => {
+  const kind = nextKind(s, s.selected);
+  if (!kind) return false;
+  const spec = UNITS[kind];
+  const count = Math.min(spec.squad, s.stock[kind]);
+  const p = deployPoint(s, at);
+  for (let i = 0; i < count; i++) {
+    const angle = (i / count) * Math.PI * 2 + s.random.between(-0.4, 0.4);
+    const ring = count === 1 ? 0 : s.random.between(9, 17);
+    s.units.push({
+      id: s.nextId++,
+      kind,
+      variant: s.random.integer(0, 3),
+      x: p.x + Math.cos(angle) * ring,
+      y: p.y + Math.sin(angle) * ring * 0.6,
+      hp: spec.hp,
+      maxHp: spec.hp,
+      target: null,
+      via: null,
+      cooldown: s.random.between(0.1, 0.4),
+      attackAt: -1,
+      facing: 1,
+      diedAt: null,
+      spread: (i - (count - 1) / 2) / Math.max(1, count - 1),
+      bornAt: s.time,
+      moving: false,
+    });
+  }
+  s.stock[kind] -= count;
+  if (s.stock[kind] <= 0) s.selected = nextKind(s, kind) ?? kind;
+  spawnBurst(s, s.random, p.x, p.y, '#d9c79b', { count: 14, speed: 70, size: 4, lifetime: 0.5 });
+  if (!s.deploys) cue(s, 'music');
+  s.deploys++;
+  if (!auto) s.idle = 0;
+  s.wipedAt = null;
+  cue(s, 'tap');
+  return true;
+};
+
+const finish = (s: Battle, outcome: 'won' | 'lost') => {
+  s.phase = outcome;
+  s.endTime = 0;
+  cue(s, outcome === 'won' ? 'win' : 'lose');
+};
+
+export const handlePointer = (s: Battle, e: GamePointerEvent) => {
+  if (e.phase !== 'down' || finished(s)) return;
+  if (inside(e, END_BUTTON)) {
+    finish(s, s.badges.some((b) => b !== null) ? 'won' : 'lost');
+    return;
+  }
+  for (const kind of UNIT_KINDS) {
+    if (!inside(e, cardRect(s, kind))) continue;
+    if (s.stock[kind] > 0 && s.selected !== kind) {
+      s.selected = kind;
+      cue(s, 'pop');
+    }
+    s.idle = 0;
+    return;
+  }
+  if (e.y >= trayTop(s)) return;
+  deploy(s, e);
+};
+
+const awardBadge = (s: Battle, index: number) => {
+  if (s.badges[index] !== null) return;
+  s.badges[index] = s.time;
+  cue(s, 'merge');
+};
+
+const grantLoot = (s: Battle, t: Target, share: number) => {
+  const gold = Math.min(t.gold, Math.round(t.goldTotal * share));
+  const food = Math.min(t.food, Math.round(t.foodTotal * share));
+  t.gold -= gold;
+  t.food -= food;
+  s.gold += gold;
+  s.food += food;
+  const from = { x: t.anchor.x + s.random.between(-14, 14), y: t.rect.y + t.rect.h * 0.35 };
+  if (gold > 0) s.loot.push({ kind: 'gold', ...from, age: 0 });
+  if (food > 0) s.loot.push({ kind: 'food', x: from.x + 10, y: from.y + 6, age: 0 });
+};
+
+const destroy = (s: Battle, t: Target) => {
+  t.hp = 0;
+  t.destroyedAt = s.time;
+  const gold = t.gold;
+  const food = t.food;
+  grantLoot(s, t, 1);
+  const top = { x: t.anchor.x, y: t.rect.y + t.rect.h * 0.45 };
+  const size = BLAST_SIZE[t.kind];
+  const ground = t.rect.y + t.rect.h * 0.82;
+  s.blasts.push({ ...top, ground, size, age: 0, seed: s.random.between(0, 1000) });
+  const chunks = t.kind === 'center' ? 30 : 16;
+  for (let i = 0; i < chunks; i++) {
+    const push = s.random.between(-1, 1);
+    s.debris.push({
+      x: top.x + push * size * 0.3,
+      y: top.y + s.random.between(-8, 8),
+      vx: push * s.random.between(60, 150) * (size / 44),
+      vy: -s.random.between(130, 280),
+      angle: s.random.between(0, Math.PI),
+      spin: s.random.between(-14, 14),
+      size: s.random.between(1.4, 3.4) * (0.6 + size / 110),
+      color: DEBRIS_COLORS[s.random.integer(0, DEBRIS_COLORS.length)],
+      land: ground + s.random.between(-14, 16),
+      age: 0,
+    });
+  }
+  spawnBurst(s, s.random, top.x, top.y, '#ffcf5a', { count: 16, speed: 170, size: 2.2, lifetime: 0.7, hasGravity: true });
+  if (gold > 0) spawnFloater(s, { x: top.x, y: top.y - 18, text: `+${gold.toLocaleString('en-US')}`, color: '#ffe066', size: 22 });
+  if (food > 0) spawnFloater(s, { x: top.x, y: top.y + 6, text: `+${food.toLocaleString('en-US')}`, color: '#ffb78a', size: 20 });
+  s.shake = Math.max(s.shake, t.kind === 'center' ? 0.7 : 0.35);
+  cue(s, 'boom');
+  const percent = destruction(s);
+  if (t.kind === 'center') {
+    s.centerDownAt = s.time;
+    awardBadge(s, 0);
+    if (s.elapsed <= QUICK_VICTORY_SECONDS) awardBadge(s, 1);
+  }
+  if (percent >= 50) awardBadge(s, 2);
+  if (percent >= 75) awardBadge(s, 3);
+  if (percent >= 100) awardBadge(s, 4);
+};
+
+const damage = (s: Battle, t: Target, amount: number) => {
+  if (t.destroyedAt !== null) return;
+  const dealt = Math.min(amount, t.hp);
+  t.hp -= dealt;
+  t.hitAt = s.time;
+  if (t.hp <= 0) destroy(s, t);
+  else grantLoot(s, t, dealt / t.maxHp);
+};
+
+const pickTarget = (s: Battle, u: Unit) => {
+  const outside = isOutside(u);
+  const breaches = s.targets.filter((t) => t.kind === 'tower' && t.destroyedAt !== null).map((t) => t.anchor);
+  let best: Target | null = null;
+  let via: Point | null = null;
+  let bestDistance = Infinity;
+  for (const t of s.targets) {
+    if (t.destroyedAt !== null) continue;
+    if (t.kind === 'tower' || !outside) {
+      const d = distance(u, t.anchor);
+      if (d < bestDistance) [best, via, bestDistance] = [t, null, d];
+      continue;
+    }
+    for (const b of breaches) {
+      const d = distance(u, b) + distance(b, t.anchor);
+      if (d < bestDistance) [best, via, bestDistance] = [t, b, d];
+    }
+  }
+  u.target = best?.key ?? null;
+  u.via = via;
+};
+
+const targetOf = (s: Battle, key: string | null) => s.targets.find((t) => t.key === key) ?? null;
+
+const stepUnit = (s: Battle, u: Unit, dt: number) => {
+  const spec = UNITS[u.kind];
+  u.cooldown -= dt;
+  let t = targetOf(s, u.target);
+  if (!t || t.destroyedAt !== null) {
+    pickTarget(s, u);
+    t = targetOf(s, u.target);
+  }
+  u.moving = false;
+  if (!t || s.centerDownAt !== null) return;
+  const reach = t.radius + spec.range;
+  const toTarget = distance(u, t.anchor);
+  if (!u.via && toTarget <= reach + 3) {
+    u.facing = t.anchor.x >= u.x ? 1 : -1;
+    if (u.cooldown > 0) return;
+    u.cooldown = spec.cooldown * s.random.between(0.85, 1.15);
+    u.attackAt = s.time;
+    const aim = { x: t.anchor.x + s.random.between(-t.radius, t.radius) * 0.5, y: t.anchor.y - t.rect.h * 0.18 };
+    if (spec.ranged) {
+      const from = { x: u.x, y: u.y - (u.kind === 'rider' ? 30 : 18) };
+      const d = distance(from, aim);
+      s.shots.push({
+        x0: from.x, y0: from.y, x1: aim.x, y1: aim.y, age: 0,
+        duration: d / (u.kind === 'rider' ? BOLT_SPEED : ARROW_SPEED),
+        arc: u.kind === 'rider' ? d * 0.06 : d * 0.2,
+        hostile: false, targetKey: t.key, damage: spec.damage,
+      });
+      cue(s, 'whoosh');
+    } else {
+      damage(s, t, spec.damage);
+      spawnBurst(s, s.random, (u.x + aim.x) / 2, (u.y + aim.y) / 2 - 6, '#fff3c2', { count: 4, speed: 80, size: 2, lifetime: 0.25 });
+      cue(s, 'hit');
+    }
+    return;
+  }
+  let goal: Point;
+  if (u.via) {
+    goal = u.via;
+    if (distance(u, goal) < 10) {
+      u.via = null;
+      goal = t.anchor;
+    }
+  } else {
+    const angle = Math.atan2(u.y - t.anchor.y, u.x - t.anchor.x) + u.spread * 0.9;
+    const stand = t.radius + Math.max(4, spec.range * 0.85);
+    goal = { x: t.anchor.x + Math.cos(angle) * stand, y: t.anchor.y + Math.sin(angle) * stand * 0.75 };
+  }
+  const dx = goal.x - u.x;
+  const dy = goal.y - u.y;
+  const d = Math.hypot(dx, dy);
+  if (d < 0.5) return;
+  const stride = Math.min(d, spec.speed * dt);
+  u.x += (dx / d) * stride;
+  u.y += (dy / d) * stride;
+  u.moving = true;
+  if (Math.abs(dx) > 2) u.facing = dx > 0 ? 1 : -1;
+};
+
+const separate = (units: Unit[]) => {
+  for (let i = 0; i < units.length; i++) {
+    for (let j = i + 1; j < units.length; j++) {
+      const a = units[i];
+      const b = units[j];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const d = Math.hypot(dx, dy);
+      if (d >= SEPARATION || d < 0.01) continue;
+      const push = (SEPARATION - d) * 0.25;
+      a.x -= (dx / d) * push;
+      a.y -= (dy / d) * push;
+      b.x += (dx / d) * push;
+      b.y += (dy / d) * push;
+    }
+  }
+};
+
+const stepDefenses = (s: Battle, dt: number) => {
+  const alive = aliveUnits(s);
+  for (const t of s.targets) {
+    const spec = DEFENSE[t.kind];
+    if (!spec || t.destroyedAt !== null) continue;
+    t.cooldown -= dt;
+    if (t.cooldown > 0) continue;
+    const muzzle = { x: t.anchor.x, y: t.rect.y + t.rect.h * (t.kind === 'tower' ? 0.18 : 0.3) };
+    let victim: Unit | null = null;
+    let nearest = spec.range;
+    for (const u of alive) {
+      const d = distance(t.anchor, u);
+      if (d <= nearest) [victim, nearest] = [u, d];
+    }
+    if (!victim) continue;
+    t.cooldown = spec.cooldown;
+    const d = distance(muzzle, victim);
+    s.shots.push({
+      x0: muzzle.x, y0: muzzle.y, x1: victim.x, y1: victim.y - 10, age: 0,
+      duration: d / ARROW_SPEED, arc: d * 0.16, hostile: true, unitId: victim.id, damage: spec.damage,
+    });
+    cue(s, 'whoosh');
+  }
+};
+
+const stepShots = (s: Battle, dt: number) => {
+  for (const shot of s.shots) {
+    shot.age += dt;
+    if (shot.hostile) {
+      const u = s.units.find((unit) => unit.id === shot.unitId);
+      if (u && u.diedAt === null) {
+        shot.x1 = u.x;
+        shot.y1 = u.y - 10;
+      }
+    }
+    if (shot.age < shot.duration) continue;
+    if (shot.hostile) {
+      const u = s.units.find((unit) => unit.id === shot.unitId);
+      if (u && u.diedAt === null) {
+        u.hp -= shot.damage;
+        if (u.hp <= 0) u.diedAt = s.time;
+      }
+    } else {
+      const t = targetOf(s, shot.targetKey ?? null);
+      if (t) damage(s, t, shot.damage);
+      spawnBurst(s, s.random, shot.x1, shot.y1, '#d8c19a', { count: 3, speed: 50, size: 2, lifetime: 0.3 });
+    }
+  }
+  s.shots = s.shots.filter((shot) => shot.age < shot.duration);
+};
+
+export const firePoints = (t: Target): Point[] => {
+  const count = t.kind === 'center' ? 3 : t.kind === 'market' ? 2 : 1;
+  const points: Point[] = [];
+  for (let i = 0; i < count; i++) {
+    const across = count === 1 ? 0.5 : 0.25 + (0.5 * i) / (count - 1);
+    const lift = t.kind === 'tower' ? 0.3 : t.kind === 'center' ? 0.38 + 0.12 * Math.sin(i * 2.1) : 0.42;
+    points.push({ x: t.rect.x + t.rect.w * across, y: t.rect.y + t.rect.h * lift });
+  }
+  return points;
+};
+
+/** How hard a building burns: from 70% health down, and fiercely right after it falls. */
+export const burn = (s: Battle, t: Target) => {
+  if (t.destroyedAt !== null) {
+    const since = s.time - t.destroyedAt;
+    return Math.max(0.35, 1 - since / 9);
+  }
+  return Math.max(0, Math.min(1, (0.72 - t.hp / t.maxHp) / 0.5));
+};
+
+const stepSmoke = (s: Battle, dt: number) => {
+  for (const t of s.targets) {
+    const heat = burn(s, t);
+    if (heat <= 0) continue;
+    for (const p of firePoints(t)) {
+      if (s.random.next() > heat * dt * 9) continue;
+      s.smoke.push({
+        x: p.x + s.random.between(-6, 6),
+        y: p.y - 8,
+        vx: s.random.between(-5, 5) + 7,
+        vy: -s.random.between(20, 32),
+        size: s.random.between(6, 10),
+        age: 0,
+        life: s.random.between(1.8, 2.6),
+        tone: t.destroyedAt !== null ? s.random.between(0, 0.4) : s.random.between(0.3, 0.8),
+      });
+    }
+  }
+  for (const p of s.smoke) {
+    p.age += dt;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.size += dt * 13;
+  }
+  s.smoke = s.smoke.filter((p) => p.age < p.life);
+};
+
+const stepLoot = (s: Battle, dt: number) => {
+  for (const l of s.loot) {
+    l.age += dt;
+    if (l.age >= LOOT_FLIGHT && l.age - dt < LOOT_FLIGHT) cue(s, 'coin');
+  }
+  s.loot = s.loot.filter((l) => l.age < LOOT_FLIGHT);
+  const ease = Math.min(1, dt * 5);
+  s.shownGold += (s.gold - s.shownGold) * ease;
+  s.shownFood += (s.food - s.shownFood) * ease;
+  if (Math.abs(s.gold - s.shownGold) < 1) s.shownGold = s.gold;
+  if (Math.abs(s.food - s.shownFood) < 1) s.shownFood = s.food;
+};
+
+export const LOOT_FLIGHT = 0.75;
+
+const stepDebris = (s: Battle, dt: number) => {
+  for (const d of s.debris) {
+    d.age += dt;
+    if (d.vy === 0 && d.vx === 0) continue;
+    d.vy += DEBRIS_GRAVITY * dt;
+    d.x += d.vx * dt;
+    d.y += d.vy * dt;
+    d.angle += d.spin * dt;
+    if (d.vy > 0 && d.y >= d.land) {
+      d.y = d.land;
+      d.vx = 0;
+      d.vy = 0;
+    }
+  }
+  s.debris = s.debris.filter((d) => d.age < DEBRIS_SECONDS);
+};
+
+export const step = (s: Battle, dt: number) => {
+  s.time += dt;
+  stepEffectsLayer(s, dt);
+  s.shake = Math.max(0, s.shake - dt * 1.6);
+  for (const b of s.blasts) b.age += dt;
+  s.blasts = s.blasts.filter((b) => b.age < BLAST_SECONDS);
+  stepDebris(s, dt);
+  stepSmoke(s, dt);
+  stepLoot(s, dt);
+  if (finished(s)) {
+    s.endTime += dt;
+    stepShots(s, dt);
+    return;
+  }
+  s.elapsed += dt;
+  s.idle += dt;
+  if (s.idle >= AUTO_DEPLOY_AFTER && s.centerDownAt === null && deploy(s, hintPoint(s), true)) {
+    s.idle = AUTO_DEPLOY_AFTER - 3.2;
+  }
+  const alive = aliveUnits(s);
+  alive.forEach((u) => stepUnit(s, u, dt));
+  separate(alive);
+  stepDefenses(s, dt);
+  stepShots(s, dt);
+  s.units = s.units.filter((u) => u.diedAt === null || s.time - u.diedAt < CORPSE_SECONDS);
+
+  if (s.centerDownAt !== null) {
+    if (s.time - s.centerDownAt >= VICTORY_DELAY) finish(s, 'won');
+    return;
+  }
+  const outOfTroops = UNIT_KINDS.every((kind) => s.stock[kind] <= 0) && aliveUnits(s).length === 0;
+  if (outOfTroops) {
+    s.wipedAt ??= s.time;
+    if (s.time - s.wipedAt >= DEFEAT_DELAY) finish(s, s.badges.some((b) => b !== null) ? 'won' : 'lost');
+    return;
+  }
+  if (s.elapsed >= ROUND_SECONDS) finish(s, s.badges.some((b) => b !== null) ? 'won' : 'lost');
+};

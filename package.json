@@ -8,7 +8,8 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && pnpm export:dominations",
+    "export:dominations": "node scripts/export-playable.mjs dominations",
     "preview": "vite preview",
     "test": "vitest run"
   },

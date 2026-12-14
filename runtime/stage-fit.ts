@@ -2,14 +2,19 @@ type Size = { width: number; height: number };
 type Insets = { top: number; bottom: number; left: number; right: number };
 
 /** Logical scenery above and below the controls that can sit behind system UI. */
-export type Stage = Size & { trimTop?: number; trimBottom?: number };
+export type Stage = Size & {
+  trimTop?: number;
+  trimBottom?: number;
+  /** Where spare height goes: 0 puts it all below the stage, 0.5 (default) splits it. */
+  alignY?: number;
+};
 
 export const fitStage = (
   viewport: Size,
   stage: Stage,
   safe: Insets,
 ) => {
-  const { width, height, trimTop = 0, trimBottom = 0 } = stage;
+  const { width, height, trimTop = 0, trimBottom = 0, alignY = 0.5 } = stage;
   const availableWidth = Math.max(1, viewport.width - safe.left - safe.right);
   const availableHeight = Math.max(1, viewport.height - safe.top - safe.bottom);
   const heightScale = availableHeight / (height - trimTop - trimBottom);
@@ -21,7 +26,8 @@ export const fitStage = (
   const scaleY = Math.min(scaleX, heightScale);
   const left = safe.left + (availableWidth - width * scaleX) / 2;
   const top =
-    safe.top + (availableHeight - (height - trimTop - trimBottom) * scaleY) / 2 -
+    safe.top +
+    (availableHeight - (height - trimTop - trimBottom) * scaleY) * alignY -
     trimTop * scaleY;
   return { left, top, scaleX, scaleY };
 };

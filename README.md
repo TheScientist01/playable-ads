@@ -1,14 +1,37 @@
 # Playable games
 
-One Vercel project serves three full-screen games. Share the game URL directly:
+One Vercel project serves four full-screen games. Share the game URL directly:
 
 - `https://<your-domain>/ludus`
 - `https://<your-domain>/cooking-diary`
 - `https://<your-domain>/toca-boca`
+- `https://<your-domain>/dominations`
 
 `/` redirects to `/ludus`. Each page starts its own game without a menu. The games
 share a small canvas runtime, but each page loads only its own art and game logic.
-Sound starts after a user gesture. The end card opens the game's store page.
+Sound starts after a user gesture. Each game has a store link on its end card.
+
+## DomiNations prototype
+
+A portrait version of the game's raid screen. Tap the meadow to deploy squads
+of infantry, archers and riders, break an archer tower, and push through the
+breach to destroy the Town Center. Loot flies into the counters, buildings burn
+and the five battle badges fill as destruction rises. A viewer who never taps
+still sees squads march in on their own. A win or timeout opens the result
+card with a Backpack reward of 250 Crowns. The reward is display only: it does
+not sign in, grant or persist an item, or contact a service. After the card
+appears, a tap opens the store. Replay resets the demo.
+
+The battle art in `games/dominations/assets/` is a stand-in made from the
+game's public store screenshots. Replace it with the partner's official assets,
+or get their approval, before the ad is used outside Xsolla. The soundtrack is
+an original march synthesised for this demo.
+
+`pnpm export:dominations` builds `dist/dominations-playable.html` with its
+script and artwork inline. `pnpm build` also creates this file.
+Open it directly to test offline. This is not a certified ad-network package.
+Live rewards require a confirmed campaign item, authenticated claim flow and
+server-side eligibility checks and grant. Never trust the ad as proof of completion.
 
 ## Deploy once
 

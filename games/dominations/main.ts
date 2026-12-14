@@ -1,0 +1,125 @@
+import { loadImages, mountPlayable } from '../../runtime/playable/mount-playable';
+
+import battlefield from './assets/battlefield.webp';
+import cardArcher from './assets/card-archer.webp';
+import cardInfantry from './assets/card-infantry.webp';
+import cardRider from './assets/card-rider.webp';
+import iconCrown from './assets/icon-crown.webp';
+import iconFood from './assets/icon-food.webp';
+import iconGold from './assets/icon-gold.webp';
+import logo from './assets/logo.webp';
+import ruins from './assets/ruins.webp';
+import archerA from './assets/troop-archer-a.webp';
+import archerB from './assets/troop-archer-b.webp';
+import archerC from './assets/troop-archer-c.webp';
+import infantryA from './assets/troop-infantry-a.webp';
+import infantryB from './assets/troop-infantry-b.webp';
+import riderA from './assets/troop-rider-a.webp';
+import riderB from './assets/troop-rider-b.webp';
+import riderC from './assets/troop-rider-c.webp';
+import { STAGE } from './game/config';
+import { createRenderer } from './game/render/create-renderer';
+import { createBattle, handlePointer, isStoreTarget, startBattle, step, type Battle } from './game/session';
+import { BATTLE_SOUNDS } from './game/sounds';
+import { TRANSLATIONS } from './translations';
+
+import type { BattleCopy, RenderInput } from './game/render/art';
+
+type Key = keyof typeof TRANSLATIONS;
+const text = (key: Key) => TRANSLATIONS[key]['en-US'];
+
+const COPY: BattleCopy = {
+  endBattle: text('hud.endBattle'),
+  timeRemaining: text('hud.timeRemaining'),
+  quickVictory: text('hud.quickVictory'),
+  availableLoot: text('hud.availableLoot'),
+  destruction: text('hud.destruction'),
+  hintDeploy: text('hint.deploy'),
+  hintMore: text('hint.more'),
+  goal: text('intro.goal'),
+  victory: text('result.victory'),
+  defeat: text('result.defeat'),
+  loot: text('result.loot'),
+  rewardTitle: text('result.rewardTitle'),
+  rewardItem: text('result.rewardItem'),
+  rewardNote: text('result.rewardNote'),
+  cta: text('result.cta'),
+  tagline: text('result.tagline'),
+};
+
+const boot = async () => {
+  const images = await loadImages({
+    battlefield,
+    ruins,
+    logo,
+    cardInfantry,
+    cardArcher,
+    cardRider,
+    iconGold,
+    iconFood,
+    iconCrown,
+    archerA,
+    archerB,
+    archerC,
+    infantryA,
+    infantryB,
+    riderA,
+    riderB,
+    riderC,
+  });
+  const root = document.getElementById('game');
+  if (!root) return;
+  const renderInput: RenderInput = {
+    copy: COPY,
+    art: {
+      battlefield: images.battlefield,
+      ruins: images.ruins,
+      logo: images.logo,
+      troops: {
+        infantry: [
+          { image: images.infantryA, facesRight: false },
+          { image: images.infantryB, facesRight: false },
+          { image: images.infantryA, facesRight: false },
+        ],
+        archer: [
+          { image: images.archerA, facesRight: true },
+          { image: images.archerB, facesRight: true },
+          { image: images.archerC, facesRight: true },
+        ],
+        rider: [
+          { image: images.riderA, facesRight: true },
+          { image: images.riderB, facesRight: true },
+          { image: images.riderC, facesRight: true },
+        ],
+      },
+      cards: { infantry: images.cardInfantry, archer: images.cardArcher, rider: images.cardRider },
+      icons: { gold: images.iconGold, food: images.iconFood, crown: images.iconCrown },
+    },
+  };
+  mountPlayable<Battle, RenderInput>({
+    root,
+    engine: {
+      start: startBattle,
+      step,
+      handlePointer,
+      phaseOf: (s) => s.phase,
+      resultOf: (s, outcome) => ({ outcome, timeTakenSeconds: s.elapsed }),
+      createRenderer,
+      drainCues: (s) => s.cues.splice(0),
+    },
+    createState: createBattle,
+    renderInput,
+    stage: { ...STAGE, trimBottom: 100, alignY: 0 },
+    mutePosition: { x: 508, y: 166 },
+    soundSprite: BATTLE_SOUNDS,
+    isStoreTarget,
+    storeLinks: {
+      appStore: 'https://apps.apple.com/app/id922558758',
+      googlePlay: 'https://play.google.com/store/apps/details?id=com.nexonm.dominations.adk',
+    },
+    redirectAfterTaps: 0,
+    labels: { mute: text('controls.mute'), unmute: text('controls.unmute'), replay: text('controls.replay') },
+  });
+};
+
+void boot();

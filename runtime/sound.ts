@@ -12,7 +12,10 @@ export type SoundCue =
   | 'whoosh'
   | 'sparkle'
   | 'win'
-  | 'lose';
+  | 'lose'
+  | 'boom'
+  /** A soundtrack clip; it only plays from a sprite, never synthesised. */
+  | 'music';
 
 export type SoundSprite = {
   /** A bundled base64 data URL, so playback never needs a network request. */
@@ -176,6 +179,10 @@ const NOTES: Record<SoundCue, readonly Note[]> = {
       volume: 0.22,
     },
   ],
+  boom: [
+    { from: 110, to: 32, at: 0, duration: 0.6, type: 'sawtooth', volume: 0.2 },
+  ],
+  music: [],
 };
 
 const ATTACK_SECONDS = 0.01;

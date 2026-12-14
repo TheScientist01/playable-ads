@@ -4,7 +4,13 @@ export default defineConfig({
   appType: 'mpa',
   build: {
     rollupOptions: {
-      input: ['index.html', 'ludus.html', 'cooking-diary.html', 'toca-boca.html'],
+      input: [
+        'index.html',
+        'ludus.html',
+        'cooking-diary.html',
+        'toca-boca.html',
+        'dominations.html',
+      ],
     },
   },
 });

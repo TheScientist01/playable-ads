@@ -5,7 +5,7 @@ import { createSoundBank, type SoundSprite } from '../sound';
 import { fitStage, toStagePoint, type Stage } from '../stage-fit';
 import { openStore, type StoreLinks } from '../store';
 
-import type { GamePointerPhase } from '../types';
+import type { GamePointerPhase, Point } from '../types';
 import type { MiniGameEngine } from '../engine';
 
 export type PlayableLabels = {
@@ -23,6 +23,8 @@ export type MountPlayableOptions<State, RenderInput> = {
   mutePosition: { x: number; y: number };
   soundSprite?: SoundSprite;
   storeLinks: StoreLinks;
+  /** Multi-step end cards can reserve taps outside the store CTA for the game. */
+  isStoreTarget?: (state: State, point: Point) => boolean;
   /** Taps after which any tap opens the store mid-round; 0 = only after the round. */
   redirectAfterTaps: number;
   labels: PlayableLabels;
@@ -187,27 +189,34 @@ export const mountPlayable = <State, RenderInput>(
     requestAnimationFrame(frame);
   };
 
-  const emit = (event: PointerEvent, phase: GamePointerPhase) => {
+  const pointOf = (event: PointerEvent) => {
     const bounds = canvas.getBoundingClientRect();
-    const point = toStagePoint(
+    return toStagePoint(
       event.clientX - bounds.left,
       event.clientY - bounds.top,
       fit,
     );
-    engine.handlePointer(state, { phase, ...point });
+  };
+  const emit = (event: PointerEvent, phase: GamePointerPhase) => {
+    engine.handlePointer(state, { phase, ...pointOf(event) });
   };
 
   canvas.addEventListener('pointerdown', (event) => {
     sound.unlock();
-    if (gate.onTap()) {
+    const point = pointOf(event);
+    if (gate.onTap() && (options.isStoreTarget?.(state, point) ?? true)) {
       openStore(options.storeLinks);
       return;
     }
     canvas.setPointerCapture(event.pointerId);
-    emit(event, 'down');
+    engine.handlePointer(state, { phase: 'down', ...point });
   });
   canvas.addEventListener('pointermove', (event) => emit(event, 'move'));
-  canvas.addEventListener('pointerup', (event) => emit(event, 'up'));
+  canvas.addEventListener('pointerup', (event) => {
+    // On touchscreens the browser may only grant activation on release.
+    sound.unlock();
+    emit(event, 'up');
+  });
   canvas.addEventListener('pointercancel', (event) => emit(event, 'cancel'));
 
   onAdViewableChange((isViewable) => {
