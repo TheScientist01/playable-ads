@@ -1,15 +1,21 @@
 import type { RawAsset } from '../extract/extract-stage.ts';
 
-const isImage = (asset: RawAsset) => asset.type === 'Texture2D' || asset.type === 'Sprite';
+const isImage = (asset: RawAsset) => asset.type === 'Texture2D' || asset.type === 'Sprite' || asset.type === 'Slice';
 
-/** Drops what cannot be useful art: tiny images, near-empty or flat ones, and repeats of the same picture. */
+const PREFERENCE: Partial<Record<RawAsset['type'], number>> = { Sprite: 2, Slice: 1 };
+
+/** Drops what cannot be useful art: tiny images, near-empty or flat ones, repeats of the same picture, and atlases already cut into slices. */
 export const filterAssets = (assets: RawAsset[], minSide: number) => {
   const seen = new Set<string>();
   const kept: RawAsset[] = [];
   let dropped = 0;
-  // Sprites first: a sprite cut from an atlas is more useful than the atlas texture it repeats.
-  const ordered = [...assets].sort((a, b) => Number(b.type === 'Sprite') - Number(a.type === 'Sprite'));
+  // Sprites, then slices: a piece cut from an atlas is more useful than the atlas texture it repeats.
+  const ordered = [...assets].sort((a, b) => (PREFERENCE[b.type] ?? 0) - (PREFERENCE[a.type] ?? 0));
   for (const asset of ordered) {
+    if (asset.sliced) {
+      dropped++;
+      continue;
+    }
     if (isImage(asset)) {
       const small = Math.min(asset.width ?? 0, asset.height ?? 0) < minSide;
       const empty = (asset.opaque ?? 1) < 0.02 || (asset.colors ?? 99) <= 1;

@@ -70,6 +70,6 @@ export const setup = async (tools: Tools, config: FactoryConfig, log: (message: 
   }
   log(`Creating the "${config.emulator.avd}" emulator…`);
   await createAvd(tools, config, run);
-  log('Preparing Python with UnityPy and Pillow…');
-  await execText(run, need(tools, 'uv'), pythonArgs('-c', ['import UnityPy, PIL']), { timeoutMs: 10 * 60_000 });
+  log('Preparing Python with UnityPy, Pillow, numpy and scipy…');
+  await execText(run, need(tools, 'uv'), pythonArgs('-c', ['import UnityPy, PIL, numpy, scipy']), { timeoutMs: 10 * 60_000 });
 };

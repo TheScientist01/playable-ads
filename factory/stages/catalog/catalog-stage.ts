@@ -45,7 +45,7 @@ export const catalogStage: StageRunner = async ({ paths, config, tools, models, 
   // Label one frame per animation, the rest inherit it.
   const firstFrames = new Set(animations.map((animation) => animation.frames[0]));
   const laterFrames = new Set(animations.flatMap((animation) => animation.frames.slice(1)));
-  const images = assets.filter((asset) => (asset.type === 'Sprite' || asset.type === 'Texture2D') && !laterFrames.has(asset.id));
+  const images = assets.filter((asset) => (asset.type === 'Sprite' || asset.type === 'Slice' || asset.type === 'Texture2D') && !laterFrames.has(asset.id));
   const toLabel = labellingOrder(images).slice(0, LABEL_BUDGET);
   const perSheet = config.catalog.batch;
   const cols = 8;

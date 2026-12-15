@@ -60,4 +60,6 @@ export const need = <K extends keyof Tools>(tools: Tools, name: K): NonNullable<
 };
 
 /** Python with UnityPy and Pillow, through uv, without touching the system Python. */
-export const pythonArgs = (script: string, args: string[]) => ['run', '--python', '3.12', '--with', 'UnityPy', '--with', 'Pillow', 'python', script, ...args];
+const PYTHON_PACKAGES = ['UnityPy==1.25.4', 'Pillow==13.0.0', 'numpy==2.5.5', 'scipy==1.18.1'];
+
+export const pythonArgs = (script: string, args: string[]) => ['run', '--python', '3.12', ...PYTHON_PACKAGES.flatMap((name) => ['--with', name]), 'python', script, ...args];

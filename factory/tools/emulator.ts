@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, openSync } from 'node:fs';
 import { appendFile, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -58,13 +58,18 @@ export type Emulator = { serial: string; stop: () => Promise<void> };
 export const startEmulator = async (tools: Tools, config: FactoryConfig, options: { headless: boolean; log: string }, run: Exec = defaultExec): Promise<Emulator> => {
   const adb = need(tools, 'adb');
   if (!(await booted(run, adb))) {
+    if (!existsSync(avdDir(config.emulator.avd))) throw new Error(`There is no "${config.emulator.avd}" emulator yet. Run \`pnpm factory setup\`.`);
     const args = ['-avd', config.emulator.avd, '-port', String(PORT), '-no-boot-anim', '-no-audio', '-netdelay', 'none', '-netspeed', 'full'];
     if (options.headless) args.push('-no-window');
     await appendFile(options.log, `\n$ emulator ${args.join(' ')}\n`);
-    const child = spawn(need(tools, 'emulator'), args, { env: tools.env, detached: true, stdio: 'ignore' });
+    const output = openSync(options.log, 'a');
+    const child = spawn(need(tools, 'emulator'), args, { env: tools.env, detached: true, stdio: ['ignore', output, output] });
+    let exited: number | null = null;
+    child.on('exit', (code) => (exited = code ?? 1));
     child.unref();
     const deadline = Date.now() + config.emulator.bootTimeoutSeconds * 1000;
     while (!(await booted(run, adb))) {
+      if (exited !== null) throw new Error(`The emulator quit (code ${exited}) before booting; its output is in ${options.log}.`);
       if (Date.now() > deadline) throw new Error(`The emulator did not finish booting in ${config.emulator.bootTimeoutSeconds}s.`);
       await sleep(3000);
     }

@@ -13,7 +13,8 @@ import type { HarvestManifest } from '../harvest.ts';
 import { detectEngine, type Engine } from './engine.ts';
 
 export type RawAsset = {
-  type: 'Texture2D' | 'Sprite' | 'AudioClip' | 'Font' | 'TextAsset';
+  /** `Slice`: a piece cut out of a packed atlas texture along its transparent gaps. */
+  type: 'Texture2D' | 'Sprite' | 'Slice' | 'AudioClip' | 'Font' | 'TextAsset';
   name: string;
   /** Unity's own path for the asset, e.g. `assets/ui/buttons/btn_red.png`, when the bundle records one. */
   container: string | null;
@@ -28,6 +29,11 @@ export type RawAsset = {
   opaque?: number;
   colors?: number;
   ahash?: string;
+  /** On an atlas texture: how many slices were cut from it. */
+  sliced?: number;
+  /** On a slice: the atlas file it was cut from, and where, as [x, y, w, h]. */
+  parent?: string;
+  box?: [number, number, number, number];
 };
 
 export type ExtractManifest = {

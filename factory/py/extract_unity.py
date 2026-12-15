@@ -2,7 +2,8 @@
 
 Usage: extract_unity.py OUT_DIR INPUT [INPUT ...]
 Inputs are APKs, OBBs, asset bundles or folders of them. Writes OUT_DIR/index.json and the files under
-OUT_DIR/{textures,sprites,audio,fonts,text}. Progress goes to stderr.
+OUT_DIR/{textures,sprites,slices,audio,fonts,text}; slices are the pieces cut out of packed atlases.
+Progress goes to stderr.
 """
 
 import hashlib
@@ -15,7 +16,8 @@ import tempfile
 import zipfile
 
 import UnityPy
-from PIL import Image
+
+from atlas import slice_atlas
 
 WANTED = {'Texture2D', 'Sprite', 'AudioClip', 'Font', 'TextAsset'}
 MAX_PIXELS = 4096 * 4096
@@ -68,7 +70,7 @@ class Exporter:
         self.index = []
         self.seen = set()
         self.errors = 0
-        for kind in ('textures', 'sprites', 'audio', 'fonts', 'text'):
+        for kind in ('textures', 'sprites', 'slices', 'audio', 'fonts', 'text'):
             os.makedirs(os.path.join(out, kind), exist_ok=True)
 
     def write(self, kind, name, data, extension):
@@ -90,8 +92,16 @@ class Exporter:
         if not written:
             return
         opaque, colors, ahash = image_stats(image)
-        self.index.append({**entry, 'file': written[0], 'sha1': written[1], 'width': image.width, 'height': image.height,
-                           'bytes': len(buffer.getvalue()), 'opaque': opaque, 'colors': colors, 'ahash': ahash})
+        record = {**entry, 'file': written[0], 'sha1': written[1], 'width': image.width, 'height': image.height,
+                  'bytes': len(buffer.getvalue()), 'opaque': opaque, 'colors': colors, 'ahash': ahash}
+        self.index.append(record)
+        if kind == 'textures':
+            boxes = slice_atlas(image)
+            if boxes:
+                record['sliced'] = len(boxes)
+                for x, y, w, h in boxes:
+                    piece = {**entry, 'type': 'Slice', 'name': f"{entry['name']}@{x},{y}", 'parent': written[0], 'box': [x, y, w, h]}
+                    self.image('slices', f'{name}@{x}_{y}', image.crop((x, y, x + w, y + h)), piece)
 
     def load(self, source):
         env = UnityPy.load(source)

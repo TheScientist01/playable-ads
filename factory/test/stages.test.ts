@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -16,8 +17,10 @@ import { parseListing, remoteDirs, selectFiles } from '../stages/harvest.ts';
 import { actionNear, samplingRate } from '../stages/understand/frames.ts';
 import { catalogLines, momentsMarkdown, parseMoments } from '../stages/understand/prompts.ts';
 import { pairFrames, provenanceCounts, reportHtml } from '../stages/verify/report.ts';
+import { FACTORY } from '../run/paths.ts';
 import { createRun, findRun } from '../run/state.ts';
 import { withSettings } from '../tools/emulator.ts';
+import { pythonArgs } from '../tools/sdk.ts';
 import { zipEntries } from '../tools/zip.ts';
 
 const temp = () => mkdtemp(join(tmpdir(), 'stages-'));
@@ -91,11 +94,22 @@ const asset = (overrides: Partial<RawAsset>): RawAsset => ({
   ...overrides,
 });
 
+describe('atlas slicing', () => {
+  const uv = ['/opt/homebrew/bin/uv', `${process.env.HOME}/.local/bin/uv`].find((path) => existsSync(path));
+
+  it.skipIf(!uv)('cuts atlases into pieces and leaves single pictures alone', () => {
+    const output = execFileSync(uv!, pythonArgs(join(FACTORY, 'py', 'test_atlas.py'), []), { cwd: join(FACTORY, 'py'), encoding: 'utf8' });
+    expect(output.trim()).toBe('ok');
+  }, 300_000);
+});
+
 describe('catalog', () => {
   it('drops tiny, empty and repeated images, keeping sprites over their atlas', () => {
     const { kept, dropped } = filterAssets(
       [
         asset({ type: 'Texture2D', name: 'atlas' }),
+        asset({ type: 'Texture2D', name: 'hud', sliced: 2, ahash: '3' }),
+        asset({ type: 'Slice', name: 'hud@0,0', ahash: '4' }),
         asset({ name: 'sprite' }),
         asset({ name: 'tiny', width: 8, ahash: '1' }),
         asset({ name: 'blank', opaque: 0, ahash: '2' }),
@@ -103,8 +117,8 @@ describe('catalog', () => {
       ],
       16,
     );
-    expect(kept.map((item) => item.name)).toEqual(['sprite', 'sound']);
-    expect(dropped).toBe(3);
+    expect(kept.map((item) => item.name)).toEqual(['sprite', 'hud@0,0', 'sound']);
+    expect(dropped).toBe(4);
   });
 
   it('groups numbered frames into animations', () => {
