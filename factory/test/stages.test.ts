@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { formatStatus, parseArgs } from '../cli.ts';
-import { filterAssets, groupSequences, labellingOrder } from '../stages/catalog/filter.ts';
+import { filterAssets, gridSheets, groupSequences, labellingOrder, type Sliced } from '../stages/catalog/filter.ts';
 import { inBatches, parseLabels } from '../stages/catalog/label.ts';
 import { detectEngine } from '../stages/extract/engine.ts';
 import type { RawAsset } from '../stages/extract/extract-stage.ts';
@@ -124,6 +124,14 @@ describe('catalog', () => {
   it('groups numbered frames into animations', () => {
     const named = ['walk_03', 'walk_01', 'walk_02', 'idle', 'run (1)', 'run (2)'].map((name, i) => ({ id: `a${i}`, name, type: 'Sprite' }));
     expect(groupSequences(named)).toEqual([{ name: 'walk', frames: ['a1', 'a2', 'a0'] }]);
+  });
+
+  it('treats an even grid of slices as a sprite sheet animation, in reading order', () => {
+    const cell = (i: number, w = 50): Sliced => ({ id: `s${i}`, name: `crown_flip@${i}`, type: 'Slice', parent: 'crown.png', box: [(i % 4) * 64 + (64 - w) / 2, Math.floor(i / 4) * 64, w, 56] });
+    const sheet = [5, 0, 3, 1, 2, 4, 7, 6].map((i) => cell(i, i % 2 ? 50 : 20));
+    expect(gridSheets(sheet)).toEqual([{ name: 'crown_flip', frames: ['s0', 's1', 's2', 's3', 's4', 's5', 's6', 's7'] }]);
+    const atlas: Sliced[] = [[0, 0, 300, 30], [0, 40, 48, 48], [60, 40, 48, 48], [400, 300, 120, 60], [700, 10, 40, 40]].map((box, i) => ({ id: `h${i}`, name: `hud@${i}`, type: 'Slice', parent: 'hud.png', box: box as Sliced['box'] }));
+    expect(gridSheets(atlas)).toEqual([]);
   });
 
   it('labels likely art first', () => {

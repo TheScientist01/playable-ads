@@ -8,7 +8,7 @@ import { readManifest, writeManifest } from '../../run/state.ts';
 import { execText, exec as defaultExec } from '../../tools/exec.ts';
 import { need, pythonArgs, type Tools } from '../../tools/sdk.ts';
 import type { ExtractManifest, RawAsset } from '../extract/extract-stage.ts';
-import { filterAssets, groupSequences, labellingOrder, type Animation } from './filter.ts';
+import { filterAssets, gridSheets, groupSequences, labellingOrder, type Animation } from './filter.ts';
 import { inBatches, labelSheet, type Label } from './label.ts';
 
 export type CatalogAsset = RawAsset & { id: string; path: string } & Partial<Label>;
@@ -39,7 +39,7 @@ export const catalogStage: StageRunner = async ({ paths, config, tools, models, 
   const raw = (JSON.parse(await readFile(join(extracted.dir, 'index.json'), 'utf8')) as { assets: RawAsset[] }).assets;
   const { kept, dropped } = filterAssets(raw, config.catalog.minSide);
   const assets: CatalogAsset[] = kept.map((asset, i) => ({ ...asset, id: `a${String(i + 1).padStart(5, '0')}`, path: join(extracted.dir, asset.file) }));
-  const animations = groupSequences(assets);
+  const animations = [...groupSequences(assets), ...gridSheets(assets)];
   log(`  ${assets.length} assets kept, ${dropped} dropped as noise, ${animations.length} animations`);
 
   // Label one frame per animation, the rest inherit it.
