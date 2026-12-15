@@ -4,6 +4,7 @@ import {
   FIRE_FRAMES,
   GRAVE,
   GROUND_ORIGIN,
+  GUARD_CLIPS,
   HD_TO_PLATE,
   RUBBLE_SPRITES,
   SPIKE_FRAMES,
@@ -21,6 +22,7 @@ import {
   isOpen,
   LOOT_FLIGHT,
   lootIcon,
+  towerGuard,
   type Battle,
   type Blast,
   type Shot,
@@ -514,7 +516,7 @@ export const drawDebris = (c: CanvasRenderingContext2D, s: Battle) => {
   }
 };
 
-const WALL_PIECES_ON_STAGE = WALL_PIECES.map((p) => ({ sprite: p.sprite, x: p.x * PLATE_SCALE, y: p.y * PLATE_SCALE }));
+const WALL_PIECES_ON_STAGE = WALL_PIECES.map((p) => ({ sprite: p.sprite, x: p.x * PLATE_SCALE, y: p.y * PLATE_SCALE, tower: p.tower }));
 
 const segmentDistance = (p: { x: number; y: number }, w: WallSection) => {
   const dx = w.b.x - w.a.x;
@@ -528,7 +530,12 @@ const pieceSections = new WeakMap<readonly WallSection[], (WallSection | undefin
 const sectionsOf = (walls: readonly WallSection[]) => {
   let sections = pieceSections.get(walls);
   if (!sections) {
-    sections = WALL_PIECES_ON_STAGE.map((p) => walls.reduce<WallSection | undefined>((best, w) => (!best || segmentDistance(p, w) < segmentDistance(p, best) ? w : best), undefined));
+    const plain = walls.filter((w) => !w.tower);
+    sections = WALL_PIECES_ON_STAGE.map((p) =>
+      p.tower
+        ? walls.find((w) => w.tower === p.tower)
+        : plain.reduce<WallSection | undefined>((best, w) => (!best || segmentDistance(p, w) < segmentDistance(p, best) ? w : best), undefined),
+    );
     pieceSections.set(walls, sections);
   }
   return sections;
@@ -560,6 +567,24 @@ const unitDepth = (u: Unit) => {
   return lo > hi ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, u.y));
 };
 
+/** The tower's crossbowman, drawn at the troops' scale so he reads as one of them. */
+const GUARD_SCALE = 1.5;
+
+/** He keeps watch over the meadow, then turns and looses at whoever his tower last shot at. */
+const drawGuard = (c: CanvasRenderingContext2D, s: Battle, t: Target, sheet: HTMLImageElement) => {
+  const at = towerGuard(t);
+  const since = s.time - t.shotAt;
+  const dx = t.aim ? t.aim.x - at.x : -1;
+  const dy = t.aim ? t.aim.y - at.y : 1;
+  const slope = Math.atan2(dy, Math.abs(dx));
+  const heading = slope < -0.3 ? 'ne' : slope > 0.3 ? 'se' : 'e';
+  const attack = GUARD_CLIPS[`attack_${heading}`];
+  const shooting = t.shotAt >= 0 && attack && since < attack.frames.length / attack.fps;
+  const clip = shooting ? attack : (GUARD_CLIPS[`idle_${heading}`] ?? GUARD_CLIPS.idle_se);
+  const frame = clip.frames[Math.floor((shooting ? since : s.time) * clip.fps) % clip.frames.length];
+  sprite(c, sheet, frame, at.x, at.y, GUARD_SCALE, dx < 0);
+};
+
 type SceneItem = { depth: number; draw: () => void };
 
 /** Buildings, wall pieces and troops in one pass, farthest first, so each stands in front of what is behind it. */
@@ -576,6 +601,7 @@ export const drawScene = (c: CanvasRenderingContext2D, s: Battle, art: BattleArt
         if (standing > 0) {
           c.globalAlpha = standing;
           sprite(c, sheet, t.sprite, t.anchor.x, t.anchor.y);
+          if (t.kind === 'tower') drawGuard(c, s, t, sheet);
           c.globalAlpha = 1;
         }
         drawTargetFires(c, s, t, index, sheet);
@@ -586,7 +612,8 @@ export const drawScene = (c: CanvasRenderingContext2D, s: Battle, art: BattleArt
   WALL_PIECES_ON_STAGE.forEach((p, i) => {
     const w = sections[i];
     if (w && isOpen(s, w)) return;
-    items.push({ depth: p.y, draw: () => sprite(c, sheet, p.sprite, p.x, p.y) });
+    const tower = p.tower ? s.targets.find((t) => t.key === p.tower) : undefined;
+    items.push({ depth: tower ? tower.anchor.y - 0.5 : p.y, draw: () => sprite(c, sheet, p.sprite, p.x, p.y) });
   });
   for (const u of s.units) items.push({ depth: unitDepth(u), draw: () => drawUnit(c, s, u, sheet) });
   items.sort((a, b) => a.depth - b.depth).forEach((item) => item.draw());

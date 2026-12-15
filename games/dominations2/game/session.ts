@@ -12,6 +12,7 @@ import {
   FIRST_DEPLOY_HINT,
   GOLD_BONUS,
   FORESTS,
+  INTERIOR,
   PLATE_SCALE,
   QUICK_VICTORY_SECONDS,
   RESULT_REVEAL,
@@ -32,7 +33,7 @@ import {
   type TargetKind,
   type UnitKind,
 } from './config';
-import { TILE } from './base-art';
+import { HD_TO_PLATE, TILE, TOWER_DECK } from './base-art';
 
 import type { SoundCue } from '../../../runtime/sound';
 import type { GamePointerEvent, MiniGamePhase, Point } from '../../../runtime/types';
@@ -59,6 +60,9 @@ export type Target = {
   destroyedAt: number | null;
   hitAt: number;
   cooldown: number;
+  /** When a defence last shot, and at where the troop stood. */
+  shotAt: number;
+  aim: Point | null;
 };
 
 export type Unit = {
@@ -184,8 +188,10 @@ const SEPARATION = 13;
 /** Troops stop this far short of an intact wall; farther on its far side, so they show above it. */
 const WALL_CLEARANCE = 6;
 const WALL_CLEARANCE_BEHIND = 16;
-/** How much farther troops will walk to use a gap instead of breaking through. */
-const WALL_PENALTY = 90;
+/** How much farther troops will walk to use a gap instead of breaking through: a squad takes seconds on a wall. */
+const WALL_PENALTY = 240;
+/** A troop stopped by the wall walks to an open gap this close instead of starting on the wall. */
+const GAP_REACH = 220;
 const WALL_DEBRIS = ['#8d8a82', '#a9a397', '#bdb6a6', '#77726a', '#5f5a52'];
 const CORPSE_SECONDS = 1.3;
 export const BLAST_SECONDS = 1.6;
@@ -227,6 +233,8 @@ const createTargets = (): Target[] =>
       destroyedAt: null,
       hitAt: -1,
       cooldown: 0.6,
+      shotAt: -1,
+      aim: null,
     };
   });
 
@@ -608,6 +616,7 @@ const destroy = (s: Battle, t: Target) => {
   }
   const center = t.kind === 'center';
   if (center) s.centerDownAt = s.time;
+  if (t.kind === 'tower') replan(s);
   const reached = [center, center && s.elapsed <= QUICK_VICTORY_SECONDS, percent >= 50, percent >= 75, percent >= 100];
   const earned = BANNER_ORDER.filter((index) => reached[index] && awardBadge(s, index));
   if (earned.length) showBanner(s, { kind: 'stars', at: s.time, badges: earned, from: top });
@@ -682,6 +691,30 @@ const pickTarget = (s: Battle, u: Unit) => {
   u.route = route;
 };
 
+/** True once a troop is through the wall: inside walls are only ever broken from outside. */
+export const insideWalls = (p: Point) => insidePolygon(p, INTERIOR);
+
+/** A new gap in the wall: every troop still outside drops the wall it was hacking at and looks again. */
+const replan = (s: Battle) => {
+  for (const u of s.units) {
+    if (u.diedAt !== null || insideWalls(u)) continue;
+    u.target = null;
+    u.wall = null;
+    u.route = [];
+  }
+};
+
+/** The way in through the nearest open gap within a short walk, if the troop can reach it. */
+const nearbyGap = (s: Battle, u: Unit) => {
+  let best: ReturnType<typeof gapsOf>[number] | null = null;
+  let nearest = GAP_REACH;
+  for (const g of gapsOf(s)) {
+    const d = distance(u, g.outside);
+    if (d < nearest && !wallBetween(s, u, g.outside)) [best, nearest] = [g, d];
+  }
+  return best;
+};
+
 const damageWall = (s: Battle, w: WallSection, amount: number) => {
   if (w.destroyedAt !== null) return;
   w.hp -= amount;
@@ -708,6 +741,7 @@ const damageWall = (s: Battle, w: WallSection, amount: number) => {
   }
   s.shake = Math.max(s.shake, 0.2);
   cue(s, 'boom');
+  replan(s);
 };
 
 const hitKey = (s: Battle, key: string, amount: number) => {
@@ -797,6 +831,7 @@ const stepUnit = (s: Battle, u: Unit, dt: number) => {
     attack(s, u, t.key, aim);
     return;
   }
+  const inside = insideWalls(u);
   let goal: Point;
   if (u.route.length && distance(u, u.route[0]) < 9) u.route.shift();
   if (u.route.length) {
@@ -805,6 +840,8 @@ const stepUnit = (s: Battle, u: Unit, dt: number) => {
     const angle = Math.atan2(u.y - t.anchor.y, u.x - t.anchor.x) + u.spread * 0.9;
     const stand = t.radius + Math.max(4, spec.range * 0.85);
     goal = { x: t.anchor.x + Math.cos(angle) * stand, y: t.anchor.y + Math.sin(angle) * stand * 0.75 };
+    // Inside, a spot to shoot from past the wall would be reached by breaking it from within; close in instead.
+    if (inside && !insideWalls(goal)) goal = lerp(t.anchor, u, Math.min(1, stand / (distance(u, t.anchor) || 1)));
   }
   const dx = goal.x - u.x;
   const dy = goal.y - u.y;
@@ -813,11 +850,18 @@ const stepUnit = (s: Battle, u: Unit, dt: number) => {
   const stride = Math.min(d, spec.speed * dt);
   const ahead = { x: u.x + (dx / d) * (stride + WALL_CLEARANCE), y: u.y + (dy / d) * (stride + WALL_CLEARANCE) };
   const next = { x: u.x + (dx / d) * stride, y: u.y + (dy / d) * stride };
-  const wall = wallBetween(s, u, ahead) ?? wallAhead(s, u, next);
+  if (inside && !insideWalls(next)) return;
+  // On the way to a gap the troop hugs the wall, so only an actual crossing stops it.
+  const wall = inside ? null : u.route.length ? wallBetween(s, u, next) : (wallBetween(s, u, ahead) ?? wallAhead(s, u, next));
   if (wall) {
     const tower = wall.tower ? targetOf(s, wall.tower) : null;
+    const gap = tower || u.route.length ? null : nearbyGap(s, u);
+    u.route = [];
     if (tower) {
       attack(s, u, tower.key, { x: tower.anchor.x, y: tower.anchor.y - tower.rect.h * 0.18 });
+    } else if (gap) {
+      u.wall = null;
+      u.route = [gap.outside, gap.inside];
     } else {
       u.wall = wall.key;
       attack(s, u, wall.key, wallAim(u, wall));
@@ -856,6 +900,14 @@ const hurt = (s: Battle, u: Unit, amount: number) => {
   s.lost[u.kind]++;
 };
 
+/** Where an archer tower's crossbowman stands on its deck, on the stage. */
+export const towerGuard = (t: Target): Point => ({
+  x: t.anchor.x + TOWER_DECK.x * HD_TO_PLATE * PLATE_SCALE,
+  y: t.anchor.y + TOWER_DECK.y * HD_TO_PLATE * PLATE_SCALE,
+});
+/** His bolts leave from chest height, this far above his feet. */
+const GUARD_CHEST = 12;
+
 const stepDefenses = (s: Battle, dt: number) => {
   const alive = aliveUnits(s);
   for (const t of s.targets) {
@@ -863,7 +915,8 @@ const stepDefenses = (s: Battle, dt: number) => {
     if (!spec || t.destroyedAt !== null) continue;
     t.cooldown -= dt;
     if (t.cooldown > 0) continue;
-    const muzzle = { x: t.anchor.x, y: t.rect.y + t.rect.h * (t.kind === 'tower' ? 0.18 : 0.3) };
+    const muzzle = t.kind === 'tower' ? towerGuard(t) : { x: t.anchor.x, y: t.rect.y + t.rect.h * 0.3 };
+    if (t.kind === 'tower') muzzle.y -= GUARD_CHEST;
     let victim: Unit | null = null;
     let nearest = spec.range;
     for (const u of alive) {
@@ -872,6 +925,8 @@ const stepDefenses = (s: Battle, dt: number) => {
     }
     if (!victim) continue;
     t.cooldown = spec.cooldown;
+    t.shotAt = s.time;
+    t.aim = { x: victim.x, y: victim.y };
     const d = distance(muzzle, victim);
     s.shots.push({
       x0: muzzle.x, y0: muzzle.y, x1: victim.x, y1: victim.y - 10, age: 0,

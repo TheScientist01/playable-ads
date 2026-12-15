@@ -12,6 +12,7 @@ import {
   handlePointer,
   hasTroops,
   hintPoint,
+  insideWalls,
   inWoods,
   isOutside,
   isOpen,
@@ -40,15 +41,18 @@ const run = (s: Battle, seconds: number, onTick?: (s: Battle) => void) => {
 };
 
 /** Taps where the tutorial hand points whenever a squad is ready, like a viewer following it. */
-const followTheHand = (seed: number) => {
+const followTheHandWith = (seed: number, onTick?: (s: Battle) => void) => {
   const s = createBattle(seed);
   let last = -10;
   return run(s, ROUND_SECONDS + 5, (state) => {
+    onTick?.(state);
     if (state.time - last < 1.2) return;
     last = state.time;
     tap(state, hintPoint(state));
   });
 };
+
+const followTheHand = (seed: number) => followTheHandWith(seed);
 
 describe('DomiNations battle playable', () => {
   it('a viewer who follows the hand destroys the Town Center and wins', () => {
@@ -104,6 +108,32 @@ describe('DomiNations battle playable', () => {
     expect(broken.length).toBeGreaterThan(0);
     expect(s.targets.find((t) => t.kind === 'tower' && t.destroyedAt !== null)).toBeUndefined();
     expect(s.targets.some((t) => t.kind !== 'tower' && t.hp < t.maxHp)).toBe(true);
+  });
+
+  it('nobody inside the walls ever hacks at them: walls are broken from outside only', () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      followTheHandWith(seed, (state) => {
+        for (const u of state.units) expect(u.diedAt !== null || u.wall === null || !insideWalls(u), `unit ${u.id} on a wall from inside`).toBe(true);
+      });
+    }
+  });
+
+  it('a squad stopped by the wall walks to an opening nearby instead of breaking a new one', () => {
+    const s = createBattle(4);
+    const plain = s.walls.filter((w) => !w.tower);
+    const gap = plain[Math.floor(plain.length * 0.35)];
+    gap.hp = 0;
+    gap.destroyedAt = 0;
+    const mid = { x: (gap.a.x + gap.b.x) / 2, y: (gap.a.y + gap.b.y) / 2 };
+    const length = Math.hypot(gap.b.x - gap.a.x, gap.b.y - gap.a.y);
+    const along = { x: (gap.b.x - gap.a.x) / length, y: (gap.b.y - gap.a.y) / length };
+    const out = { x: -along.y, y: along.x };
+    tap(s, { x: mid.x + along.x * 140 + out.x * 40, y: mid.y + along.y * 140 + out.y * 40 });
+    run(s, 14, (state) => {
+      state.idle = 0;
+    });
+    expect(s.walls.filter((w) => w !== gap && !w.tower && w.hp < w.maxHp)).toHaveLength(0);
+    expect(s.units.some((u) => insideWalls(u)) || s.targets.some((t) => t.kind !== 'tower' && t.hp < t.maxHp)).toBe(true);
   });
 
   it('troops always land in the open meadow: outside the walls and out of the woods', () => {

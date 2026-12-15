@@ -83,6 +83,8 @@ export const BASE = fromPlate(BASE_OUTLINE);
 export const FORESTS = FOREST_OUTLINES.map(fromPlate);
 /** The outer wall along the middle of its footprint, where troops collide with it. */
 export const WALL_LINE = fromPlate(WALL_CORNERS);
+/** Inside the wall: its line closed off past the far edge of the screen. */
+export const INTERIOR = [...WALL_LINE, BASE[3], BASE[0]];
 /** Wall edges that run through a tower: that span stands until the tower falls. */
 export const WALL_TOWERS: Readonly<Record<number, string>> = { 2: 'tower-left', 5: 'tower-right' };
 export const WALL_SECTION = 52;

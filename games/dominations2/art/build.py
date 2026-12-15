@@ -41,8 +41,8 @@ PACK = {'building': 0.7, 'troop': 0.75, 'archer': 1.0, 'fire': 1.0}
 
 # key, kind, sprite, grid column, grid row, footprint (tiles across); where the painting had them.
 TARGETS = [
-    ('tower-left', 'tower', 'Tower_5', 8.8, 0, 2),
-    ('tower-right', 'tower', 'Tower_5', 16, -4.8, 2),
+    ('tower-left', 'tower', 'Tower_5', 9, 0, 2),
+    ('tower-right', 'tower', 'Tower_5', 16, -5, 2),
     ('house-a', 'house', 'House_5m_1', 5.8, -2.4, 2),
     ('house-b', 'house', 'House_5m_2', 8.6, -2.9, 2),
     ('house-c', 'house', 'House_5m_1', 11.3, -2.5, 2),
@@ -56,8 +56,9 @@ TARGETS = [
 ]
 
 # The outer wall, corner to corner. Spans 2 and 5 run through the towers.
-WALL = [(0, -13), (0, 0), (7.8, 0), (9.8, 0), (16, 0), (16, -3.8), (16, -5.8), (16, -15.5)]
-TOWER_SPANS = {2, 5}
+# Whole tiles only: the game's wall pieces are one tile long and meet only on the grid.
+WALL = [(0, -13), (0, 0), (8, 0), (10, 0), (16, 0), (16, -4), (16, -6), (16, -16)]
+TOWER_SPANS = {2: 'tower-left', 5: 'tower-right'}
 WALL_SPRITES = {'c': 'Wall_Left_5m_6', 'r': 'Wall_Right_5m_6', 'post': 'Wall_Post_5m_6'}
 # Everything inside the wall, a little past its line (grid).
 BASE = [(-0.4, -25), (-0.4, 0.4), (16.4, 0.4), (16.4, -25)]
@@ -77,6 +78,10 @@ TREES = ['Tileset01_Background_Forest01', 'Tileset01_Background_Forest02', 'Tile
 DECOR = ['Tileset01_Tree01_Fruit', 'Tileset01_TreeSm1', 'Tileset01_TreeSm2', 'Tileset01_RockSmall']
 GRASS = ['Tileset01_Grass01', 'Tileset01_Grass02']
 TROOPS = {'infantry': 'Units-5m_soldier', 'archer': 'Units-5e_ranged', 'rider': 'Units-5m_cavalry'}
+# The defender who stands on each archer tower: the medieval crossbowman, unlike any troop of ours.
+GUARD = 'Units-5m_ranged'
+# Where he stands on Tower_5's deck, HD px from the tower's anchor.
+TOWER_DECK = (-6, -90)
 PORTRAITS = {'infantry': '5m_Soldier', 'archer': '5e_Ranged', 'rider': '5m_RangedCav'}
 CARD = (228, 346)
 
@@ -140,24 +145,30 @@ class Sprites:
 
 
 def wall_pieces():
-    """One sprite per tile along the wall, posts at its corners and beside the towers (plate px)."""
-    pieces = {}
+    """
+    The wall tile by tile, as the game builds it: every tile draws its post and the run back to its
+    neighbour at c-1 (Wall_Left) or r-1 (Wall_Right); a corner joined both ways draws both, a tile
+    joined neither way is a lone post. Tiles in a tower's span carry the tower's key: they are drawn
+    under the tower and fall with it (plate px).
+    """
+    tiles, links = {}, set()
     for i in range(len(WALL) - 1):
-        if i in TOWER_SPANS:
-            continue
         (c0, r0), (c1, r1) = WALL[i], WALL[i + 1]
-        steps = round(max(abs(c1 - c0), abs(r1 - r0)))
-        axis = 'c' if r0 == r1 else 'r'
+        tower = TOWER_SPANS.get(i)
+        steps = int(max(abs(c1 - c0), abs(r1 - r0)))
+        dc, dr = (c1 > c0) - (c1 < c0), (r1 > r0) - (r1 < r0)
         for k in range(steps + 1):
-            t = k / steps
-            c, r = c0 + (c1 - c0) * t, r0 + (r1 - r0) * t
-            key = (round(c * 4), round(r * 4))
-            sprite = WALL_SPRITES['post'] if k in (0, steps) or key in pieces else WALL_SPRITES[axis]
-            pieces[key] = (c, r, sprite)
+            tile = (c0 + dc * k, r0 + dr * k)
+            if tower or tile not in tiles:
+                tiles[tile] = tower
+            if k:
+                back = tile if dc + dr > 0 else (tile[0] - dc, tile[1] - dr)
+                links.add((back, 'c' if dr == 0 else 'r'))
     out = []
-    for c, r, sprite in pieces.values():
+    for (c, r), tower in tiles.items():
         x, y = plate(c, r)
-        out.append({'sprite': sprite, 'x': round(x, 1), 'y': round(y, 1)})
+        joined = [WALL_SPRITES[axis] for axis in ('c', 'r') if ((c, r), axis) in links] or [WALL_SPRITES['post']]
+        out += [{'sprite': sprite, 'x': round(x, 1), 'y': round(y, 1), 'tower': tower} for sprite in joined]
     return sorted(out, key=lambda p: p['y'])
 
 
@@ -262,6 +273,11 @@ def main(root):
             if name.split('_')[0] in ('walk', 'attack', 'idle'):
                 clips[kind][name] = {'fps': clip['fps'], 'frames': clip['frames']}
                 troop_frames.update({f: PACK.get(kind, PACK['troop']) for f in clip['frames']})
+    guard = {}
+    for name, clip in sprites.index['animations'][GUARD].items():
+        if name.split('_')[0] in ('attack', 'idle'):
+            guard[name] = {'fps': clip['fps'], 'frames': clip['frames']}
+            troop_frames.update({f: PACK['archer'] for f in clip['frames']})
     walls = wall_pieces()
     scale_of = {}
     for name in {t[2] for t in TARGETS} | {p['sprite'] for p in walls} | set(RUBBLE) | set(SPIKES) | {CALTROPS, GRAVE}:
@@ -312,13 +328,17 @@ def main(root):
         f'export const BASE_FRAMES: Record<string, BaseFrame> = {json.dumps(frames, sort_keys=True)};',
         '',
         f"export const TROOP_CLIPS: Record<'infantry' | 'archer' | 'rider', Record<string, Clip>> = {json.dumps(clips)};",
+        '/** The crossbowman on each archer tower, and where he stands: HD px from the tower\'s anchor. */',
+        f'export const GUARD_CLIPS: Record<string, Clip> = {json.dumps(guard)};',
+        f'export const TOWER_DECK = {{ x: {TOWER_DECK[0]}, y: {TOWER_DECK[1]} }};',
         '',
         f'export const TARGET_LAYOUT = {json.dumps(targets)} as const;',
         '',
         '/** The outer wall\'s corners; spans 2 and 5 run through the towers. */',
         f'export const WALL_CORNERS = {json.dumps(wall_line)} as const;',
         '',
-        f'export const WALL_PIECES = {json.dumps(walls)} as const;',
+        '/** One per wall tile and join; `tower`: the tile lies in that tower\'s span. */',
+        f'export const WALL_PIECES: readonly {{ sprite: string; x: number; y: number; tower: string | null }}[] = {json.dumps(walls)};',
         '',
         '/** Everything inside the wall, a little past its line. */',
         f'export const BASE_OUTLINE = {json.dumps(base)} as const;',
