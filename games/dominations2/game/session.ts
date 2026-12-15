@@ -205,6 +205,16 @@ export const hudRight = (s: Battle) => Math.min(s.safe.right, STAGE.width) - 12;
 /** The game's top-left counters sit side by side: gold, then food. */
 export const lootIcon = (s: Battle, kind: 'gold' | 'food'): Point => ({ x: hudLeft(s) + (kind === 'gold' ? 14 : 134), y: 18 });
 
+/** A tile's height over its width: the grid's squash on screen. */
+const ISO = TILE.height / TILE.width;
+/**
+ * A building's reach, as a share of its footprint's half-width. Measured with `footDistance`, the
+ * diamond's sides lie at 0.71 and its corners at 1, so troops stop at its edge, not on its roof.
+ */
+const FOOTPRINT_FILL = 0.9;
+/** Distance to a building on the ground, unsquashing the grid so its footprint's reach is round. */
+const footDistance = (p: Point, t: Target) => Math.hypot(p.x - t.anchor.x, (p.y - t.anchor.y) / ISO);
+
 const toRect = ([x0, y0, x1, y1]: readonly [number, number, number, number]): Rect => ({
   x: x0 * PLATE_SCALE,
   y: y0 * PLATE_SCALE,
@@ -223,7 +233,7 @@ const createTargets = (): Target[] =>
       footprint: spec.footprint,
       rect,
       anchor: { x: spec.anchor[0] * PLATE_SCALE, y: spec.anchor[1] * PLATE_SCALE },
-      radius: spec.footprint * TILE.width * PLATE_SCALE * 0.25,
+      radius: spec.footprint * TILE.width * PLATE_SCALE * 0.5 * FOOTPRINT_FILL,
       hp: building.hp,
       maxHp: building.hp,
       gold: building.gold,
@@ -638,13 +648,18 @@ export const isOpen = (s: Battle, w: WallSection) =>
   w.tower ? targetOf(s, w.tower)?.destroyedAt !== null : w.destroyedAt !== null;
 
 const cross = (o: Point, a: Point, b: Point) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+/** From side `from` of a line to side `to`: over it, or onto it from off it. */
+const crosses = (from: number, to: number) => from * to < 0 || (to === 0 && from !== 0);
 
-/** The first standing wall section the straight line from `p` to `q` would pass through. */
+/**
+ * The first standing wall section the straight line from `p` to `q` would pass through. Ending on
+ * the line counts: a troop let onto it could step off on either side.
+ */
 export const wallBetween = (s: Battle, p: Point, q: Point, ignoreTower?: string) =>
   s.walls.find(
     (w) =>
       w.tower !== (ignoreTower ?? '') &&
-      cross(w.a, w.b, p) * cross(w.a, w.b, q) < 0 &&
+      crosses(cross(w.a, w.b, p), cross(w.a, w.b, q)) &&
       cross(p, q, w.a) * cross(p, q, w.b) <= 0 &&
       !isOpen(s, w),
   ) ?? null;
@@ -675,7 +690,7 @@ const pickTarget = (s: Battle, u: Unit) => {
     const direct = distance(u, t.anchor);
     let cost = direct;
     let path: Point[] = [];
-    const overWall = spec.ranged && direct <= t.radius + spec.range;
+    const overWall = spec.ranged && footDistance(u, t) <= t.radius + spec.range;
     if (!overWall && wallBetween(s, u, t.anchor, t.key)) {
       cost = direct + WALL_PENALTY;
       for (const g of gaps) {
@@ -691,8 +706,19 @@ const pickTarget = (s: Battle, u: Unit) => {
   u.route = route;
 };
 
+/** A troop pressed against the wall, closer to its line than this, is still outside it. */
+const ON_THE_WALL = 1;
+
+const segmentDistance = (p: Point, a: Point, b: Point) => {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(p.x - (a.x + dx * t), p.y - (a.y + dy * t));
+};
+
 /** True once a troop is through the wall: inside walls are only ever broken from outside. */
-export const insideWalls = (p: Point) => insidePolygon(p, INTERIOR);
+export const insideWalls = (p: Point) =>
+  insidePolygon(p, INTERIOR) && WALL_LINE.every((b, i) => i === 0 || segmentDistance(p, WALL_LINE[i - 1], b) > ON_THE_WALL);
 
 /** A new gap in the wall: every troop still outside drops the wall it was hacking at and looks again. */
 const replan = (s: Battle) => {
@@ -825,7 +851,7 @@ const stepUnit = (s: Battle, u: Unit, dt: number) => {
   u.moving = false;
   if (!t || s.centerDownAt !== null) return;
   const reach = t.radius + spec.range;
-  const inReach = distance(u, t.anchor) <= reach + 3 && (spec.ranged || !wallBetween(s, u, t.anchor, t.key));
+  const inReach = footDistance(u, t) <= reach + 3 && (spec.ranged || !wallBetween(s, u, t.anchor, t.key));
   if (!u.route.length && inReach) {
     const aim = { x: t.anchor.x + s.random.between(-t.radius, t.radius) * 0.5, y: t.anchor.y - t.rect.h * 0.18 };
     attack(s, u, t.key, aim);
@@ -837,11 +863,11 @@ const stepUnit = (s: Battle, u: Unit, dt: number) => {
   if (u.route.length) {
     goal = u.route[0];
   } else {
-    const angle = Math.atan2(u.y - t.anchor.y, u.x - t.anchor.x) + u.spread * 0.9;
+    const angle = Math.atan2((u.y - t.anchor.y) / ISO, u.x - t.anchor.x) + u.spread * 0.9;
     const stand = t.radius + Math.max(4, spec.range * 0.85);
-    goal = { x: t.anchor.x + Math.cos(angle) * stand, y: t.anchor.y + Math.sin(angle) * stand * 0.75 };
+    goal = { x: t.anchor.x + Math.cos(angle) * stand, y: t.anchor.y + Math.sin(angle) * stand * ISO };
     // Inside, a spot to shoot from past the wall would be reached by breaking it from within; close in instead.
-    if (inside && !insideWalls(goal)) goal = lerp(t.anchor, u, Math.min(1, stand / (distance(u, t.anchor) || 1)));
+    if (inside && !insideWalls(goal)) goal = lerp(t.anchor, u, Math.min(1, stand / (footDistance(u, t) || 1)));
   }
   const dx = goal.x - u.x;
   const dy = goal.y - u.y;
@@ -909,6 +935,7 @@ export const towerGuard = (t: Target): Point => ({
 const GUARD_CHEST = 12;
 
 const stepDefenses = (s: Battle, dt: number) => {
+  if (s.centerDownAt !== null) return;
   const alive = aliveUnits(s);
   for (const t of s.targets) {
     const spec = DEFENSE[t.kind];
@@ -1080,11 +1107,14 @@ export const step = (s: Battle, dt: number) => {
   }
   if (s.centerDownAt === null) stepStreams(s);
   const alive = aliveUnits(s);
+  const start = alive.map((u) => ({ x: u.x, y: u.y }));
   alive.forEach((u) => stepUnit(s, u, dt));
   const before = alive.map((u) => ({ x: u.x, y: u.y }));
   separate(alive);
   alive.forEach((u, i) => {
     if (wallBetween(s, before[i], u)) Object.assign(u, before[i]);
+    // A stride and a shove that each stop short of a wall joint can still add up to a crossing.
+    if (wallBetween(s, start[i], u)) Object.assign(u, start[i]);
   });
   stepTraps(s, alive);
   stepDefenses(s, dt);

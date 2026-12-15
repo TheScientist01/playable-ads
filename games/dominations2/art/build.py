@@ -50,7 +50,7 @@ TARGETS = [
     ('farm', 'farm', 'Farm_5m_1', 2.5, -3.5, 3),
     ('market-left', 'market', 'Market_5m_1', 2.5, -7.3, 3),
     ('market-top', 'market', 'Market_5m_2', 2.3, -11.6, 3),
-    ('center', 'center', 'TownCenter_5m_2', 8.8, -8.5, 4.5),
+    ('center', 'center', 'TownCenter_5m_2', 8.8, -8.5, 5.6),
     ('house-top', 'house', 'House_5m_1', 5.8, -13.4, 2),
     ('house-right', 'house', 'House_5m_2', 13.6, -13.4, 2),
 ]
@@ -270,7 +270,7 @@ def main(root):
     for kind, bundle in TROOPS.items():
         clips[kind] = {}
         for name, clip in sprites.index['animations'][bundle].items():
-            if name.split('_')[0] in ('walk', 'attack', 'idle'):
+            if name.split('_')[0] in ('walk', 'attack', 'idle', 'wave'):
                 clips[kind][name] = {'fps': clip['fps'], 'frames': clip['frames']}
                 troop_frames.update({f: PACK.get(kind, PACK['troop']) for f in clip['frames']})
     guard = {}

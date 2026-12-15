@@ -247,9 +247,13 @@ const drawHoofDust = (c: CanvasRenderingContext2D, s: Battle, u: Unit) => {
   }
 };
 
-/** The troop's clip right now: walking, swinging or loosing, or standing at ease; dead troops hold still. */
+/**
+ * The troop's clip right now: walking, swinging or loosing, or standing at ease; dead troops hold
+ * still, and once the Town Center falls the survivors raise an arm to cheer, as in the game.
+ */
 const troopFrame = (s: Battle, u: Unit) => {
   const clips = TROOP_CLIPS[u.kind];
+  if (s.centerDownAt !== null && u.diedAt === null && clips.wave) return clips.wave.frames[0];
   const pick = (action: string): Clip | undefined => clips[`${action}_${u.heading}`] ?? clips[`${action}_e`];
   const fighting = !u.moving && u.attackAt >= 0 && s.time - u.attackAt < UNITS[u.kind].cooldown * 1.6;
   const action = u.diedAt === null && u.moving ? 'walk' : u.diedAt === null && fighting ? 'attack' : 'idle';

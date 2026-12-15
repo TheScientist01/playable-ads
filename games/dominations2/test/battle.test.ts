@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { ROUND_SECONDS, STREAM_GAP, UNITS } from '../game/config';
+import { TILE } from '../game/base-art';
+import { PLATE_SCALE, ROUND_SECONDS, STREAM_GAP, UNITS } from '../game/config';
 import {
   badgeLanding,
   bannerHold,
@@ -108,6 +109,32 @@ describe('DomiNations battle playable', () => {
     expect(broken.length).toBeGreaterThan(0);
     expect(s.targets.find((t) => t.kind === 'tower' && t.destroyedAt !== null)).toBeUndefined();
     expect(s.targets.some((t) => t.kind !== 'tower' && t.hp < t.maxHp)).toBe(true);
+  });
+
+  it('troops strike the Town Center from outside its footprint, not from its roof', () => {
+    let strikes = 0;
+    for (let seed = 1; seed <= 6; seed++) {
+      followTheHandWith(seed, (state) => {
+        const center = state.targets.find((t) => t.kind === 'center');
+        if (!center) return;
+        const half = { x: (center.footprint * TILE.width * PLATE_SCALE) / 2, y: (center.footprint * TILE.height * PLATE_SCALE) / 2 };
+        for (const u of state.units) {
+          if (u.diedAt !== null || u.kind !== 'infantry' || u.target !== center.key || state.time - u.attackAt > 0) continue;
+          strikes++;
+          expect(Math.abs(u.x - center.anchor.x) / half.x + Math.abs(u.y - center.anchor.y) / half.y).toBeGreaterThan(0.95);
+        }
+      });
+    }
+    expect(strikes).toBeGreaterThan(0);
+  });
+
+  it('the towers hold their fire once the Town Center has fallen', () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      followTheHandWith(seed, (state) => {
+        if (state.centerDownAt === null) return;
+        expect(state.targets.every((t) => t.shotAt <= state.centerDownAt!)).toBe(true);
+      });
+    }
   });
 
   it('nobody inside the walls ever hacks at them: walls are broken from outside only', () => {
