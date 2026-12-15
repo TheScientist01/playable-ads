@@ -33,6 +33,8 @@ export type PlayOptions = {
   maxMs: number;
   stuckRepeats: number;
   settleMs: number;
+  /** A screen of one flat colour for this long means the game is not drawing (often a GPU problem). */
+  blankMs?: number;
   screensDir: string;
   actionsFile: string;
 };
@@ -40,7 +42,7 @@ export type PlayOptions = {
 export type PlayOutcome = {
   goalsReached: string[];
   steps: number;
-  stoppedBecause: 'goals' | 'steps' | 'time';
+  stoppedBecause: 'goals' | 'steps' | 'time' | 'blank';
   notes: string[];
   relaunches: number;
 };
@@ -67,6 +69,9 @@ const perform = async (device: Device, action: Action, sleep: (ms: number) => Pr
   }
 };
 
+/** The average hash of a screen of one colour. */
+const FLAT = '0'.repeat(16);
+
 export const playGame = async (deps: PlayDeps, options: PlayOptions): Promise<PlayOutcome> => {
   const { device, model, vision, log, clock } = deps;
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
@@ -78,6 +83,7 @@ export const playGame = async (deps: PlayDeps, options: PlayOptions): Promise<Pl
   let goalIndex = 0;
   let relaunches = 0;
   let hint: string | undefined;
+  let blankSince: number | undefined;
   const started = clock();
 
   const record = (entry: Record<string, unknown>) => appendFile(options.actionsFile, `${JSON.stringify({ t: clock(), ...entry })}\n`);
@@ -97,6 +103,18 @@ export const playGame = async (deps: PlayDeps, options: PlayOptions): Promise<Pl
     if ((await device.foreground()) !== options.pkg) await relaunch('the game was not in the foreground');
 
     const png = await device.screenshot();
+    // A flat screen has nothing to decide on: wait without asking the model, and give up if it lasts.
+    if ((await vision.hash(png)) === FLAT) {
+      blankSince ??= clock();
+      if (clock() - blankSince > (options.blankMs ?? 90_000)) {
+        await writeFile(join(options.screensDir, 'blank.png'), png);
+        return { goalsReached: reached, steps: step, stoppedBecause: 'blank', notes, relaunches };
+      }
+      await record({ step, event: 'blank' });
+      await sleep(5000);
+      continue;
+    }
+    blankSince = undefined;
     const view = await vision.shrink(png);
     const frame = { width: view.width, height: view.height };
     const goal = options.goals[goalIndex];

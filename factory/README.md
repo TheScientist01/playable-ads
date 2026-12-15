@@ -28,6 +28,7 @@ Optional, in `factory/.env.local` (gitignored; never commit it, never paste it a
 | `FACTORY_GOOGLE_EMAIL`, `FACTORY_GOOGLE_AAS_TOKEN` (or `FACTORY_GOOGLE_AUTH_TOKEN`) | Download from Google Play. Use a **dedicated** account, never a personal one: third-party downloading can get it banned. Without it the factory uses APKPure. |
 | `ANTHROPIC_API_KEY` | Claude through the API instead of the `claude` CLI. |
 | `OPENAI_API_KEY`, `GEMINI_API_KEY` | GPT-6.3 Astra / Gemini 4 for asset and video work. `cursor-agent login` works too. Without them Claude does these roles. |
+| `FACTORY_DEVICE` | Play on an Android phone over USB instead of the emulator: its serial from `adb devices`. |
 | `FACTORY_HEADLESS=0` | Show the emulator window while the agent plays. |
 
 The model ids live in `factory.config.json`, per role, first available backend wins. Check them
@@ -73,6 +74,21 @@ The stages, each writing to `factory/runs/<package>/<run-id>/<stage>/`:
 and `pnpm factory resume <run-id>` continues from that stage. A run id can be shortened to its unique
 end.
 
+## Playing on a phone
+
+Some Unity games draw only a black screen on the Android emulator on Apple Silicon (the emulator's
+OpenGL layer rejects their framebuffer setup; DomiNations is one). The agent notices a flat screen
+after 90 seconds and stops with that advice. Use a real phone for those games:
+
+1. On the phone: Settings → About → tap "Build number" 7 times, then Developer options → USB debugging.
+2. Plug it in, accept the prompt, and check `adb devices` lists it.
+3. Put `FACTORY_DEVICE=<serial>` in `factory/.env.local` and `pnpm factory resume <run-id>`.
+
+Use a spare phone signed in with no personal accounts: the agent taps through the game on it. Keep it
+unlocked with the screen on. Without root, harvest copies only the game's shared folder
+(`/sdcard/Android/data/<package>`), which is where most games keep downloaded art; the checkpoint
+snapshots only exist on the emulator.
+
 ## When the agent cannot play the game
 
 Some games block emulators, need a login the agent should not do, or are too hard to get through.
@@ -85,6 +101,8 @@ pnpm factory resume <run-id> --skip-play
 
 ## Limits
 
+- The emulator needs about 15 GB free to start, and its data grows with the game's downloads.
+  `pnpm factory doctor` checks the free space.
 - Android only. Extraction is Unity only; encrypted bundles, 3D models and Spine animation are not
   extracted, so those parts come from the screen backup.
 - APKPure is a third-party mirror that has served modified apps. Its downloads run only inside the

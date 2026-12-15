@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import type { StageRunner } from '../run/pipeline.ts';
 import { readManifest, writeManifest } from '../run/state.ts';
 import { adbDevice, type Device } from '../tools/adb.ts';
-import { startEmulator } from '../tools/emulator.ts';
+import { connectTarget } from '../tools/target.ts';
 import { need } from '../tools/sdk.ts';
 import type { FetchManifest, FileEntry } from './fetch.ts';
 
@@ -45,13 +45,13 @@ const listRemote = async (device: Device, dir: string) =>
 const installed = async (device: Device, pkg: string) => (await device.shell(`pm path ${pkg}; true`)).includes('package:');
 
 export const harvestStage: StageRunner = async ({ run, paths, config, env, tools, log }) => {
-  const emulator = await startEmulator(tools, config, { headless: env.FACTORY_HEADLESS !== '0', log: paths.stage('play', 'emulator.log') });
-  const device = adbDevice(need(tools, 'adb'), emulator.serial);
+  const target = await connectTarget({ tools, config, env, log, emulatorLog: paths.stage('play', 'emulator.log') });
+  const device = adbDevice(need(tools, 'adb'), target.serial);
   const rooted = await device.root();
   if (!(await installed(device, run.package))) {
     // Play was done by hand: install and open the game once so it downloads its content.
     const fetched = await readManifest<FetchManifest>(paths, 'fetch');
-    log('  the game is not on the emulator; installing it and letting it download for two minutes');
+    log('  the game is not on the device; installing it and letting it download for two minutes');
     await device.install(fetched.apks.map((file) => file.path));
     await device.pushObb(run.package, fetched.obbs.map((file) => file.path));
     await device.launch(run.package);

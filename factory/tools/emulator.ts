@@ -20,12 +20,15 @@ export const imageDir = (tools: Tools, image: string) => join(tools.sdkRoot, ...
 export const imageInstalled = (tools: Tools, image: string) => existsSync(join(imageDir(tools, image), 'source.properties'));
 
 /** Settings the AVD needs for big games: room for downloads, a hardware keyboard, host GPU. */
+/** Room for one big game and its downloads; the emulator wants 1.2× this free on disk to start. */
+export const DATA_GB = 12;
+
 export const AVD_SETTINGS: Record<string, string> = {
-  'disk.dataPartition.size': '24G',
+  'disk.dataPartition.size': `${DATA_GB}G`,
   'hw.keyboard': 'yes',
   'hw.gpu.enabled': 'yes',
   'hw.gpu.mode': 'host',
-  'hw.ramSize': '6144',
+  'hw.ramSize': '4096',
   'vm.heapSize': '512',
 };
 
@@ -63,7 +66,8 @@ export const startEmulator = async (tools: Tools, config: FactoryConfig, options
   const adb = need(tools, 'adb');
   if (!(await booted(run, adb))) {
     if (!existsSync(avdDir(config.emulator.avd))) throw new Error(`There is no "${config.emulator.avd}" emulator yet. Run \`pnpm factory setup\`.`);
-    const args = ['-avd', config.emulator.avd, '-port', String(PORT), '-no-boot-anim', '-no-audio', '-netdelay', 'none', '-netspeed', 'full'];
+    // No quick-boot snapshot on exit: each one is a full RAM image, and the goal snapshots are saved on purpose.
+    const args = ['-avd', config.emulator.avd, '-port', String(PORT), '-no-boot-anim', '-no-audio', '-no-snapshot-save', '-netdelay', 'none', '-netspeed', 'full'];
     if (options.headless) args.push('-no-window');
     await appendFile(options.log, `\n$ emulator ${args.join(' ')}\n`);
     const output = openSync(options.log, 'a');

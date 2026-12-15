@@ -4,9 +4,10 @@ import { recording, totalCost, type Usage } from '../../models/model.ts';
 import type { StageRunner } from '../../run/pipeline.ts';
 import { readManifest, writeManifest } from '../../run/state.ts';
 import { adbDevice } from '../../tools/adb.ts';
-import { loadSnapshot, saveSnapshot, startEmulator } from '../../tools/emulator.ts';
+import { loadSnapshot, saveSnapshot } from '../../tools/emulator.ts';
 import { averageHash, shrink } from '../../tools/image.ts';
 import { need } from '../../tools/sdk.ts';
+import { connectTarget } from '../../tools/target.ts';
 import type { FetchManifest } from '../fetch.ts';
 import { playGame, type PlayOutcome } from './agent.ts';
 import { goalsFor } from './prompts.ts';
@@ -30,11 +31,10 @@ export const playStage: StageRunner = async ({ run, paths, config, env, tools, m
   const recordings = paths.stage('play', 'recordings');
   await mkdir(recordings, { recursive: true });
 
-  log('  starting the emulator');
-  const emulator = await startEmulator(tools, config, { headless: env.FACTORY_HEADLESS !== '0', log: paths.stage('play', 'emulator.log') });
-  const device = adbDevice(need(tools, 'adb'), emulator.serial);
+  const target = await connectTarget({ tools, config, env, log, emulatorLog: paths.stage('play', 'emulator.log') });
+  const device = adbDevice(need(tools, 'adb'), target.serial);
   const rooted = await device.root();
-  log(`  ${rooted ? 'root access' : 'no root access (Play Store image): harvest will be partial'}`);
+  log(`  ${rooted ? 'root access' : 'no root access: harvest gets only the shared game folder'}`);
 
   log(`  installing ${fetched.apks.length} APK`);
   await device.install(fetched.apks.map((file) => file.path));
@@ -55,11 +55,15 @@ export const playStage: StageRunner = async ({ run, paths, config, env, tools, m
         log,
         clock,
         vision: { shrink: (png) => shrink(ffmpeg, png, config.play.modelImageWidth), hash: (png) => averageHash(ffmpeg, png) },
-        checkpoint: (name) => saveSnapshot(tools, `${run.id}-${name}`).then(() => {}),
-        restore: async (name) => {
-          await loadSnapshot(tools, `${run.id}-${name}`);
-          await device.launch(run.package);
-        },
+        ...(target.physical
+          ? {}
+          : {
+              checkpoint: (name: string) => saveSnapshot(tools, `${run.id}-${name}`).then(() => {}),
+              restore: async (name: string) => {
+                await loadSnapshot(tools, `${run.id}-${name}`);
+                await device.launch(run.package);
+              },
+            }),
       },
       {
         pkg: run.package,
@@ -78,7 +82,7 @@ export const playStage: StageRunner = async ({ run, paths, config, env, tools, m
   }
 
   const manifest: PlayManifest = {
-    serial: emulator.serial,
+    serial: target.serial,
     rooted,
     model: model.name,
     segments: recorder.segments,
@@ -90,6 +94,14 @@ export const playStage: StageRunner = async ({ run, paths, config, env, tools, m
   };
   await writeManifest(paths, 'play', manifest);
 
+  if (outcome.stoppedBecause === 'blank') {
+    throw new Error(
+      `The game drew only a flat screen on ${target.physical ? 'the phone' : 'the emulator'} (see ${paths.stage('play', 'screens', 'blank.png')}). ` +
+        (target.physical
+          ? 'Check the phone is unlocked and the game opens there by hand.'
+          : 'Some Unity games cannot render on the Android emulator. Connect an Android phone with USB debugging, set FACTORY_DEVICE=<serial from `adb devices`>, and resume.'),
+    );
+  }
   if (!outcome.goalsReached.includes('core')) {
     throw new Error(
       `The agent reached ${outcome.goalsReached.join(', ') || 'no goal'} but not the core gameplay (${outcome.stoppedBecause}). ` +

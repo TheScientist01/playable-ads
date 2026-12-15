@@ -1,13 +1,19 @@
-import { existsSync } from 'node:fs';
+import { existsSync, statfsSync } from 'node:fs';
+import { homedir } from 'node:os';
 
 import type { Env, FactoryConfig, Role } from '../config.ts';
 import { pickChoice, type Availability } from '../models/select.ts';
 import { googleCredentials } from '../stages/fetch.ts';
-import { avdDir, createAvd, imageDir, imageInstalled } from './emulator.ts';
+import { avdDir, createAvd, DATA_GB, imageDir, imageInstalled } from './emulator.ts';
 import { execText, exec as defaultExec, type Exec } from './exec.ts';
 import { need, pythonArgs, type Tools } from './sdk.ts';
 
 export type Check = { name: string; ok: boolean; detail: string; fix?: string; optional?: boolean };
+
+const freeGb = (path: string) => {
+  const stats = statfsSync(path);
+  return (stats.bavail * stats.bsize) / 1024 ** 3;
+};
 
 export const checks = (tools: Tools, config: FactoryConfig, availability: Availability, env: Env): Check[] => {
   const tool = (name: string, path: string | null, fix: string, optional = false): Check => ({ name, ok: Boolean(path), detail: path ?? 'not found', fix, optional });
@@ -32,10 +38,22 @@ export const checks = (tools: Tools, config: FactoryConfig, availability: Availa
       fix: '`pnpm factory setup`.',
     },
     { name: `Emulator "${config.emulator.avd}"`, ok: existsSync(avdDir(config.emulator.avd)), detail: avdDir(config.emulator.avd), fix: '`pnpm factory setup`.' },
+    {
+      name: 'Free disk space',
+      ok: freeGb(homedir()) >= DATA_GB * 1.2 + 6,
+      detail: `${freeGb(homedir()).toFixed(0)} GB free; the emulator needs ${(DATA_GB * 1.2).toFixed(0)} GB to start, plus room for downloads and recordings`,
+      fix: 'Free some disk space.',
+    },
     tool('apkeep', tools.apkeep, '`cargo install apkeep`.'),
     tool('uv (Python for UnityPy)', tools.uv, '`brew install uv`.'),
     tool('ffmpeg', tools.ffmpeg, '`brew install ffmpeg`.'),
     ...roles,
+    {
+      name: 'Device',
+      ok: true,
+      detail: env.FACTORY_DEVICE ? `the phone ${env.FACTORY_DEVICE} (FACTORY_DEVICE)` : `the "${config.emulator.avd}" emulator; set FACTORY_DEVICE to use a phone`,
+      optional: true,
+    },
     {
       name: 'Google Play account',
       ok: Boolean(googleCredentials(env)),

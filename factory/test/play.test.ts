@@ -45,7 +45,7 @@ const fakeDevice = (pkg: string, screens: () => string) => {
 // Screenshots are fake text; the "hash" is the text itself so equal screens look equal.
 const vision: Vision = {
   shrink: async () => ({ jpeg: Buffer.from('jpeg'), scale: 2, width: 500, height: 250 }),
-  hash: async (png) => (png.toString() === 'same' ? '0000000000000000' : Buffer.from(png).toString('hex').padEnd(16, 'f').slice(0, 16)),
+  hash: async (png) => (png.toString() === 'same' ? '00ff00ff00ff00ff' : png.toString() === 'black' ? '0000000000000000' : Buffer.from(png).toString('hex').padEnd(16, 'f').slice(0, 16)),
 };
 
 const scripted = (answers: unknown[]): Model => ({
@@ -118,6 +118,15 @@ describe('hashes and stuck detection', () => {
 });
 
 describe('play loop', () => {
+  it('waits on a flat screen without asking the model, and gives up when it lasts', async () => {
+    const { device } = fakeDevice('com.example.game', () => 'black');
+    let asked = 0;
+    const model: Model = { name: 'fake', complete: async () => (asked++, { text: '{}', usage: { model: 'fake', ms: 1 } }) };
+    const outcome = await playGame(deps(device, model), await options({ blankMs: 1000 }));
+    expect(outcome.stoppedBecause).toBe('blank');
+    expect(asked).toBe(0);
+  });
+
   it('works through the goals and taps in device pixels', async () => {
     let n = 0;
     const { device, calls } = fakeDevice('com.example.game', () => `screen-${n++}`);
