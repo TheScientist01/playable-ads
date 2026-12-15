@@ -47,6 +47,7 @@ export const checks = (tools: Tools, config: FactoryConfig, availability: Availa
     tool('apkeep', tools.apkeep, '`cargo install apkeep`.'),
     tool('uv (Python for UnityPy)', tools.uv, '`brew install uv`.'),
     tool('ffmpeg', tools.ffmpeg, '`brew install ffmpeg`.'),
+    tool('cwebp (WebP assets)', tools.cwebp, '`brew install webp`.'),
     ...roles,
     {
       name: 'Device',

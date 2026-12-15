@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { formatStatus, parseArgs } from '../cli.ts';
+import { describeEvent, formatLine } from '../stages/agent-log.ts';
 import { filterAssets, gridSheets, groupSequences, labellingOrder, type Sliced } from '../stages/catalog/filter.ts';
 import { inBatches, parseLabels } from '../stages/catalog/label.ts';
 import { detectEngine } from '../stages/extract/engine.ts';
@@ -18,7 +19,7 @@ import { actionNear, samplingRate } from '../stages/understand/frames.ts';
 import { recordingsOf } from '../stages/understand/understand-stage.ts';
 import { catalogLines, momentsMarkdown, parseMoments } from '../stages/understand/prompts.ts';
 import { pairFrames, provenanceCounts, reportHtml } from '../stages/verify/report.ts';
-import { FACTORY } from '../run/paths.ts';
+import { FACTORY, REPO } from '../run/paths.ts';
 import { createRun, findRun, writeManifest } from '../run/state.ts';
 import { withSettings } from '../tools/emulator.ts';
 import { pythonArgs } from '../tools/sdk.ts';
@@ -211,6 +212,17 @@ describe('recordings to understand', () => {
     const chosen = await recordingsOf(paths, ffmpeg!);
     expect(chosen.agent).toBe(false);
     expect(chosen.segments.map((segment) => segment.file.split('/').at(-1))).toEqual(['mine.mp4']);
+  });
+});
+
+describe('code agent log', () => {
+  it('turns stream and transcript events into one line per step', () => {
+    const write = { type: 'assistant', message: { content: [{ type: 'text', text: 'Packing\nthe UI sheet.' }, { type: 'tool_use', name: 'Write', input: { file_path: join(REPO, 'games/x/main.ts') } }] } };
+    expect(describeEvent(write)).toEqual(['says: Packing the UI sheet.', '→ write games/x/main.ts']);
+    expect(describeEvent({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Bash', input: { command: 'npx vitest run games/x' } }] } })).toEqual(['→ $ npx vitest run games/x']);
+    expect(describeEvent({ type: 'user', message: { content: [{ type: 'tool_result', is_error: true, content: 'Exit code 1' }] } })).toEqual(['  ✗ Exit code 1']);
+    expect(describeEvent({ type: 'result', duration_ms: 90_000, num_turns: 12, total_cost_usd: 3.5 })).toEqual(['finished after 1.5 min, 12 turns, $3.50']);
+    expect(formatLine('not json')).toEqual([]);
   });
 });
 

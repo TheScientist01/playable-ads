@@ -70,6 +70,11 @@ The stages, each writing to `factory/runs/<package>/<run-id>/<stage>/`:
    pnpm factory resume <run-id>
    ```
 
+`pnpm factory watch <run-id>` follows the code agent live: every file it reads or writes, every
+command it runs, failed commands, and what it says it is doing. The same lines go to
+`generate/agent.log` (the raw event stream is `generate/agent.jsonl`), and the exact prompt it was
+given is `generate/prompt.md`.
+
 `pnpm factory status <run-id>` shows every stage. Any failure stops the run with the reason; fix it
 and `pnpm factory resume <run-id>` continues from that stage. A run id can be shortened to its unique
 end.

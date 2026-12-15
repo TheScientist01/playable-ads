@@ -13,6 +13,7 @@ export type Tools = {
   apkeep: string | null;
   uv: string | null;
   ffmpeg: string | null;
+  cwebp: string | null;
   javaHome: string | null;
   /** Environment for Android SDK tools: SDK root and Java set. */
   env: NodeJS.ProcessEnv;
@@ -48,6 +49,7 @@ export const findTools = async (env: NodeJS.ProcessEnv = process.env, run: Exec 
     apkeep: which('apkeep', env) ?? first(join(home, '.cargo', 'bin', 'apkeep')),
     uv: which('uv', env) ?? first('/opt/homebrew/bin/uv', join(home, '.local', 'bin', 'uv')),
     ffmpeg: which('ffmpeg', env) ?? first('/opt/homebrew/bin/ffmpeg'),
+    cwebp: which('cwebp', env) ?? first('/opt/homebrew/bin/cwebp'),
     javaHome,
     env: { ...env, ANDROID_HOME: sdkRoot, ANDROID_SDK_ROOT: sdkRoot, ...(javaHome ? { JAVA_HOME: javaHome } : {}) },
   };

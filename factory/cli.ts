@@ -7,6 +7,7 @@ import { detectAvailability, modelPicker } from './models/select.ts';
 import { STAGES } from './run/paths.ts';
 import { completeByHand, runPipeline, type PipelineOutcome, type Runners } from './run/pipeline.ts';
 import { createRun, findRun, loadRun, saveRun, setStage, type FetchSource, type RunState } from './run/state.ts';
+import { follow, latestSession } from './stages/agent-log.ts';
 import { catalogStage } from './stages/catalog/catalog-stage.ts';
 import { extractStage } from './stages/extract/extract-stage.ts';
 import { fetchStage } from './stages/fetch.ts';
@@ -43,7 +44,8 @@ const USAGE = `pnpm factory <command>
   resume <run> [--skip-play]     continue a run; --skip-play uses recordings put in play/recordings/
   pick <run> <n>                 checkpoint 1: build moment n
   approve <run>                  checkpoint 2: accept the ad
-  status [run]                   stage by stage state of a run
+  status <run>                   stage by stage state of a run
+  watch <run>                    follow the code agent live while it builds the game
 
 Set FACTORY_HEADLESS=0 to watch the emulator.`;
 
@@ -166,6 +168,18 @@ const main = async () => {
       await saveRun(paths, run);
       console.log(formatStatus(run));
       console.log(`\nApproved: games/${run.slug}/ and dist/${run.slug}-playable.html.`);
+      return;
+    }
+    case 'watch': {
+      const paths = await findRun(positional[0] ?? '');
+      const run = await loadRun(paths);
+      const stream = paths.stage('generate', 'agent.jsonl');
+      const started = Date.parse(run.stages.generate.startedAt ?? '') || 0;
+      const file = existsSync(stream) ? stream : await latestSession(started);
+      if (!file) throw new Error(`The code agent has not started for run ${run.id} (generate is ${run.stages.generate.status}).`);
+      console.log(`Following the code agent of ${run.id} (${file}). Ctrl-C stops watching, not the agent.\n`);
+      await follow(file, (line) => console.log(line), async () => (await loadRun(paths)).stages.generate.status !== 'running');
+      console.log(`\n${formatStatus(await loadRun(paths))}`);
       return;
     }
     case 'status': {

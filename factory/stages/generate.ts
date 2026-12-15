@@ -1,4 +1,5 @@
-import { existsSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { appendFileSync, createWriteStream, existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -7,7 +8,7 @@ import { pickChoice, detectAvailability } from '../models/select.ts';
 import { REPO, type RunPaths } from '../run/paths.ts';
 import type { StageRunner } from '../run/pipeline.ts';
 import { readManifest, writeManifest, type RunState } from '../run/state.ts';
-import { exec as defaultExec, type Exec } from '../tools/exec.ts';
+import { formatLine } from './agent-log.ts';
 import type { CatalogManifest } from './catalog/catalog-stage.ts';
 import type { UnderstandManifest } from './understand/understand-stage.ts';
 
@@ -65,7 +66,7 @@ Materials:
 - The full recording frames and play log are under ${paths.root}.
 
 Do this:
-1. Copy the assets you use into \`games/${run.slug}/assets/\`, converted to WebP (\`ffmpeg -i in.png -c:v libwebp -quality 85 out.webp\`), cropped and
+1. Copy the assets you use into \`games/${run.slug}/assets/\`, converted to WebP with \`cwebp -q 85 in.png -o out.webp\` (it keeps transparency; ffmpeg here may have no WebP encoder), cropped and
    packed into sprite sheets where that makes sense. Keep the exported single file under 5 MB.
 2. Where the catalog has nothing usable, crop the element from the clearest frame (that is a "rebuilt" asset).
 3. Write the game: \`games/${run.slug}/main.ts\` with mountPlayable (landscape or portrait as the real game is), the session logic, renderers,
@@ -89,6 +90,7 @@ const ALLOWED_TOOLS = [
   'Bash(npx vitest:*)',
   'Bash(node scripts/export-playable.mjs:*)',
   'Bash(ffmpeg:*)',
+  'Bash(cwebp:*)',
   'Bash(ffprobe:*)',
   'Bash(cp:*)',
   'Bash(mkdir:*)',
@@ -97,19 +99,46 @@ const ALLOWED_TOOLS = [
 ];
 
 /** Runs the code agent in the repo. Claude Code is the only agent backend wired so far. */
-export const runCodeAgent = async (choice: ModelChoice, prompt: string, addDir: string, run: Exec = defaultExec) => {
+/**
+ * Runs the claude CLI as a code agent in the repo. Its event stream is kept raw in `streamFile` and passed
+ * to `onStep` one readable line at a time, so a long build can be followed live.
+ */
+export const runCodeAgent = async (
+  choice: ModelChoice,
+  prompt: string,
+  addDir: string,
+  { streamFile, onStep, timeoutMs = 3 * 60 * 60_000 }: { streamFile: string; onStep: (line: string) => void; timeoutMs?: number },
+) => {
   if (choice.backend !== 'claude-cli') throw new Error(`The code role needs the claude-cli backend (configured: ${choice.backend}).`);
-  const args = ['-p', '--output-format', 'json', '--model', choice.model, '--permission-mode', 'acceptEdits', '--add-dir', addDir, '--allowedTools', ...ALLOWED_TOOLS];
-  const result = await run('claude', args, { input: prompt, cwd: REPO, timeoutMs: 3 * 60 * 60_000 });
-  const text = result.stdout.toString('utf8').trim();
-  let parsed: { is_error?: boolean; result?: string; total_cost_usd?: number } = {};
-  try {
-    parsed = JSON.parse(text.split('\n').at(-1) ?? '{}');
-  } catch {
-    // keep the raw output in the error below
-  }
-  if (result.code !== 0 || parsed.is_error) throw new Error(`The code agent failed (${result.code}): ${(parsed.result ?? result.stderr ?? text).slice(-800)}`);
-  return { summary: parsed.result ?? '', costUsd: parsed.total_cost_usd };
+  const args = ['-p', '--output-format', 'stream-json', '--verbose', '--model', choice.model, '--permission-mode', 'acceptEdits', '--add-dir', addDir, '--allowedTools', ...ALLOWED_TOOLS];
+  const child = spawn('claude', args, { cwd: REPO, stdio: ['pipe', 'pipe', 'pipe'] });
+  const stream = createWriteStream(streamFile, { flags: 'a' });
+  let result: { is_error?: boolean; result?: string; total_cost_usd?: number } | undefined;
+  let stderr = '';
+  let rest = '';
+  const timer = setTimeout(() => child.kill('SIGTERM'), timeoutMs);
+  child.stderr.on('data', (chunk: Buffer) => (stderr = (stderr + chunk.toString()).slice(-4000)));
+  child.stdout.on('data', (chunk: Buffer) => {
+    stream.write(chunk);
+    const lines = (rest + chunk.toString('utf8')).split('\n');
+    rest = lines.pop() ?? '';
+    for (const line of lines) {
+      formatLine(line).forEach(onStep);
+      if (line.includes('"type":"result"')) {
+        try {
+          result = JSON.parse(line);
+        } catch {
+          // a broken result line is reported as a failure below
+        }
+      }
+    }
+  });
+  child.stdin.end(prompt);
+  const code = await new Promise<number>((resolve) => child.on('close', (exit) => resolve(exit ?? 1)));
+  clearTimeout(timer);
+  stream.end();
+  if (code !== 0 || !result || result.is_error) throw new Error(`The code agent failed (${code}): ${(result?.result ?? stderr).slice(-800) || 'no result'}`);
+  return { summary: result.result ?? '', costUsd: result.total_cost_usd };
 };
 
 export const generateStage: StageRunner = async ({ run, paths, config, env, log }) => {
@@ -121,7 +150,15 @@ export const generateStage: StageRunner = async ({ run, paths, config, env, log 
   await writeFile(paths.stage('generate', 'prompt.md'), prompt);
   log(`  the code agent (${choice.backend}:${choice.model}) is building games/${run.slug}/; this takes a while`);
   const started = Date.now();
-  const result = await runCodeAgent(choice, prompt, paths.root);
+  const readable = paths.stage('generate', 'agent.log');
+  log(`  follow it with \`pnpm factory watch ${run.id}\` or in ${readable}`);
+  const result = await runCodeAgent(choice, prompt, paths.root, {
+    streamFile: paths.stage('generate', 'agent.jsonl'),
+    onStep: (line) => {
+      log(`    ${line}`);
+      appendFileSync(readable, `${line}\n`);
+    },
+  });
   await writeFile(paths.stage('generate', 'agent-summary.md'), result.summary);
   if (!existsSync(join(REPO, 'games', run.slug, 'main.ts'))) throw new Error(`The code agent finished without writing games/${run.slug}/main.ts.`);
   const assetsFile = paths.stage('generate', 'assets.json');
