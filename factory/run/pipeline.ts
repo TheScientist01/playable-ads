@@ -1,3 +1,5 @@
+import { mkdir } from 'node:fs/promises';
+
 import type { Env, FactoryConfig } from '../config.ts';
 import type { ModelPicker } from '../models/select.ts';
 import type { Tools } from '../tools/sdk.ts';
@@ -37,6 +39,7 @@ export const runPipeline = async (
     await save();
     base.log(`▶ ${stage}`);
     try {
+      await mkdir(paths.stage(stage), { recursive: true });
       const result = await runners[stage]({ ...base, run, paths, save });
       setStage(run, stage, { status: result.status, endedAt: now().toISOString(), note: result.note });
       await save();
