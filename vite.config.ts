@@ -10,6 +10,7 @@ export default defineConfig({
         'cooking-diary.html',
         'toca-boca.html',
         'dominations.html',
+        'dominations-auto.html',
       ],
     },
   },
