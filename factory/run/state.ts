@@ -77,12 +77,19 @@ export const saveRun = async (paths: RunPaths, state: RunState) => {
 /** A run folder from a path or a run id. */
 export const findRun = async (ref: string, base = RUNS): Promise<RunPaths> => {
   if (existsSync(join(ref, 'run.json'))) return runPaths(ref);
-  if (existsSync(base)) {
+  const matches: string[] = [];
+  if (ref && existsSync(base)) {
     for (const pkg of await readdir(base)) {
-      const root = join(base, pkg, ref);
-      if (existsSync(join(root, 'run.json'))) return runPaths(root);
+      if (!existsSync(join(base, pkg))) continue;
+      for (const id of await readdir(join(base, pkg)).catch(() => [])) {
+        const root = join(base, pkg, id);
+        if (id === ref && existsSync(join(root, 'run.json'))) return runPaths(root);
+        if (id.endsWith(ref) && existsSync(join(root, 'run.json'))) matches.push(root);
+      }
     }
   }
+  if (matches.length === 1) return runPaths(matches[0]);
+  if (matches.length > 1) throw new Error(`${ref} matches ${matches.length} runs; use more of the id`);
   throw new Error(`No run ${ref}`);
 };
 

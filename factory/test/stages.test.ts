@@ -16,7 +16,7 @@ import { parseListing, remoteDirs, selectFiles } from '../stages/harvest.ts';
 import { actionNear, samplingRate } from '../stages/understand/frames.ts';
 import { catalogLines, momentsMarkdown, parseMoments } from '../stages/understand/prompts.ts';
 import { pairFrames, provenanceCounts, reportHtml } from '../stages/verify/report.ts';
-import { createRun } from '../run/state.ts';
+import { createRun, findRun } from '../run/state.ts';
 import { withSettings } from '../tools/emulator.ts';
 import { zipEntries } from '../tools/zip.ts';
 
@@ -31,7 +31,7 @@ describe('fetch', () => {
     expect(apkeepArgs('com.a.b', 'google-play', account, '/out')).toEqual([
       '-a', 'com.a.b', '-d', 'google-play', '-e', 'bot@example.com', '-t', 'aas', '--accept-tos', '-o', 'split_apk=true,include_additional_files=true', '/out',
     ]);
-    expect(apkeepArgs('com.a.b', 'apk-pure', {}, '/out')).toEqual(['-a', 'com.a.b', '-d', 'apk-pure', '/out']);
+    expect(apkeepArgs('com.a.b', 'apk-pure', {}, '/out')).toEqual(['-a', 'com.a.b', '-d', 'apk-pure', '-o', 'acknowledge_dangers=true,arch=arm64-v8a', '/out']);
   });
 
   it('unpacks an XAPK and puts the base APK before its splits', async () => {
@@ -232,6 +232,13 @@ describe('cli and emulator', () => {
     const text = formatStatus(state);
     expect(text).toContain('✓ fetch      1 APK');
     expect(text).toContain('✗ play       adb went away');
+  });
+
+  it('finds a run by the unique end of its id', async () => {
+    const base = await temp();
+    const { state } = await createRun('com.a.b', { slug: 'game' }, new Date(), base);
+    expect((await findRun(state.id.slice(-4), base)).root).toBe(join(base, 'com.a.b', state.id));
+    await expect(findRun('nope', base)).rejects.toThrow('No run nope');
   });
 
   it('rewrites AVD settings without duplicating keys', () => {

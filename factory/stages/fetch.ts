@@ -34,6 +34,9 @@ export const apkeepArgs = (pkg: string, source: FetchSource, env: Env, out: stri
     if (credentials.aas) args.push('-t', credentials.aas);
     else args.push('--auth-token', credentials.auth!);
     args.push('--accept-tos', '-o', 'split_apk=true,include_additional_files=true');
+  } else {
+    // APKPure has served modified apps: its downloads only ever run inside the throwaway emulator.
+    args.push('-o', 'acknowledge_dangers=true,arch=arm64-v8a');
   }
   return [...args, out];
 };
@@ -82,7 +85,7 @@ export const fetchStage: StageRunner = async ({ run, paths, env, tools, log }) =
     source,
     apks,
     obbs,
-    note: source === 'apk-pure' ? 'Downloaded from APKPure, a third-party mirror, because no Google Play account is configured.' : undefined,
+    note: source === 'apk-pure' ? 'Downloaded from APKPure, a third-party mirror that has served modified apps, because no Google Play account is configured. Run only in the emulator.' : undefined,
   };
   await writeManifest(paths, 'fetch', manifest);
   const mb = (apks.concat(obbs).reduce((sum, file) => sum + file.bytes, 0) / 1e6).toFixed(0);
