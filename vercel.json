@@ -7,5 +7,8 @@
   "trailingSlash": false,
   "redirects": [
     { "source": "/", "destination": "/ludus", "permanent": false }
+  ],
+  "rewrites": [
+    { "source": "/dominations-v2", "destination": "/dominations2" }
   ]
 }
