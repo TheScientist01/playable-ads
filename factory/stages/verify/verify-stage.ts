@@ -8,7 +8,7 @@ import { hasManifest, readManifest, writeManifest } from '../../run/state.ts';
 import { exec as defaultExec, type Exec } from '../../tools/exec.ts';
 import type { GenerateManifest } from '../generate.ts';
 import type { UnderstandManifest } from '../understand/understand-stage.ts';
-import { playthrough } from './playthrough.ts';
+import { playthrough, type ViewportResult } from './playthrough.ts';
 import { reportHtml, type Cost, type Gate } from './report.ts';
 
 export type VerifyManifest = { gates: Gate[]; report: string; passed: boolean };
@@ -48,7 +48,9 @@ export const verifyStage: StageRunner = async ({ run, paths, config, log }) => {
   const viewports = bytes ? await playthrough(html, paths.stage('verify', 'shots')) : [];
   if (viewports.length) {
     log(`  played the ad at ${viewports.length} sizes`);
-    const broken = viewports.filter((result) => result.errors.length || !result.covered || !result.animates);
+    // Ads are landscape: in portrait a still "rotate your phone" screen is the right answer.
+    const landscape = (result: ViewportResult) => result.viewport.width > result.viewport.height;
+    const broken = viewports.filter((result) => result.errors.length || !result.covered || (!result.animates && landscape(result)));
     gates.push({
       name: 'Headless playthrough',
       ok: broken.length === 0,
