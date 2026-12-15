@@ -12,7 +12,7 @@ import {
   WALL_PIECES,
   type Clip,
 } from '../base-art';
-import { PLATE_SCALE, UNITS, WALL_LINE, WALL_TOWERS } from '../config';
+import { PLATE_SCALE, UNITS, WALL_LINE, WALL_TOWERS, type UnitKind } from '../config';
 import {
   BLAST_SECONDS,
   burn,
@@ -35,8 +35,11 @@ import { text, type BattleArt, type BattleCopy } from './art';
 
 /** Stage px per HD sprite px: the scale every building, wall and effect is drawn at. */
 const HD = HD_TO_PLATE * PLATE_SCALE;
-/** Troops stand a little larger than the game's own scale, so a squad reads on a phone. */
-const TROOP_SCALE = 1.3;
+/**
+ * Troops stand a little larger than the game's own scale, so a squad reads on a phone. The game's
+ * Longbowman is drawn far smaller than its Pikeman; here he stands as tall, or he is lost in the crowd.
+ */
+const TROOP_SCALE: Record<UnitKind, number> = { infantry: 1.3, archer: 1.75, rider: 1.3 };
 /** The rubble shows under the blast's first flash, so the building seems to vanish in it. */
 const RUBBLE_FADE = 0.12;
 /** Past the baked ground the screen is filled with its edge colour. */
@@ -257,7 +260,7 @@ const troopFrame = (s: Battle, u: Unit) => {
 const drawUnit = (c: CanvasRenderingContext2D, s: Battle, u: Unit, sheet: HTMLImageElement) => {
   const age = s.time - u.bornAt;
   const pop = Math.min(1, age / 0.22);
-  const scale = TROOP_SCALE * (0.55 + 0.45 * pop + 0.12 * Math.sin(Math.min(1, age / 0.3) * Math.PI));
+  const scale = TROOP_SCALE[u.kind] * (0.55 + 0.45 * pop + 0.12 * Math.sin(Math.min(1, age / 0.3) * Math.PI));
   const dying = u.diedAt === null ? 0 : Math.min(1, (s.time - u.diedAt) / 1.3);
   const frame = troopFrame(s, u);
 
@@ -270,7 +273,7 @@ const drawUnit = (c: CanvasRenderingContext2D, s: Battle, u: Unit, sheet: HTMLIm
   sprite(c, sheet, frame, u.x, u.y + dying * 4, scale, u.facing < 0);
   c.globalAlpha = 1;
 
-  if (!dying && u.hp < u.maxHp) bar(c, u.x - 10, u.y - spriteTop(frame, TROOP_SCALE) - 6, 20, 3.5, u.hp / u.maxHp, '#3c9cff');
+  if (!dying && u.hp < u.maxHp) bar(c, u.x - 10, u.y - spriteTop(frame, TROOP_SCALE[u.kind]) - 6, 20, 3.5, u.hp / u.maxHp, '#3c9cff');
 };
 
 const shotPosition = (shot: Shot, t: number) => ({

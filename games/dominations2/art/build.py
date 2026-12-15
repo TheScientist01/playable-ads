@@ -35,8 +35,9 @@ ORIGIN = (394, 243)
 # The baked ground covers the plate and what wide or tall screens show past it.
 GROUND = (-480, -40, 1300, 1000)
 
-# Atlas px per HD px, per kind of sprite: big buildings need less detail than troops.
-PACK = {'building': 0.7, 'troop': 0.75, 'fire': 1.0}
+# Atlas px per HD px, per kind of sprite: big buildings need less detail than troops. Archers are
+# drawn larger than the rest (see TROOP_SCALE in render/world.ts), so they keep every pixel.
+PACK = {'building': 0.7, 'troop': 0.75, 'archer': 1.0, 'fire': 1.0}
 
 # key, kind, sprite, grid column, grid row, footprint (tiles across); where the painting had them.
 TARGETS = [
@@ -254,19 +255,18 @@ def pack(images, width=2048):
 def main(root):
     sprites = Sprites(root)
     assets = os.path.join(GAME, 'assets')
-    clips, troop_frames = {}, set()
+    clips, troop_frames = {}, {}
     for kind, bundle in TROOPS.items():
         clips[kind] = {}
         for name, clip in sprites.index['animations'][bundle].items():
             if name.split('_')[0] in ('walk', 'attack', 'idle'):
                 clips[kind][name] = {'fps': clip['fps'], 'frames': clip['frames']}
-                troop_frames.update(clip['frames'])
+                troop_frames.update({f: PACK.get(kind, PACK['troop']) for f in clip['frames']})
     walls = wall_pieces()
     scale_of = {}
     for name in {t[2] for t in TARGETS} | {p['sprite'] for p in walls} | set(RUBBLE) | set(SPIKES) | {CALTROPS, GRAVE}:
         scale_of[name] = PACK['building']
-    for name in troop_frames:
-        scale_of[name] = PACK['troop']
+    scale_of.update(troop_frames)
     for name in FIRE:
         scale_of[name] = PACK['fire']
     sheet, spots = pack({n: sprites.image(n, k) for n, k in scale_of.items()})
