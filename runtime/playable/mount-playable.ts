@@ -296,14 +296,22 @@ export const mountPlayable = <State, RenderInput>(
 /** Decodes a set of images (data URLs in a single-file build) before the game starts. */
 export const loadImages = async <Key extends string>(
   sources: Record<Key, string>,
+  onProgress?: (loaded: number, total: number) => void,
 ): Promise<Partial<Record<Key, HTMLImageElement>>> => {
+  const list = Object.entries(sources) as [Key, string][];
+  let loaded = 0;
+  const settle = (entry: [Key, HTMLImageElement | undefined]) => {
+    loaded++;
+    onProgress?.(loaded, list.length);
+    return entry;
+  };
   const entries = await Promise.all(
-    (Object.entries(sources) as [Key, string][]).map(
+    list.map(
       ([key, source]) =>
         new Promise<[Key, HTMLImageElement | undefined]>((resolve) => {
           const image = new Image();
-          image.onload = () => resolve([key, image]);
-          image.onerror = () => resolve([key, undefined]);
+          image.onload = () => resolve(settle([key, image]));
+          image.onerror = () => resolve(settle([key, undefined]));
           image.src = source;
         }),
     ),

@@ -58,21 +58,35 @@ const COPY: BattleCopy = {
   cta: text('result.cta'),
 };
 
+const loader = document.getElementById('loader');
+const loaderFill = loader?.querySelector<HTMLElement>('.fill');
+
+const hideLoader = () => {
+  if (!loader) return;
+  loader.classList.add('done');
+  loader.addEventListener('transitionend', () => loader.remove(), { once: true });
+};
+
 const boot = async () => {
-  const images = await loadImages({
-    ground,
-    base,
-    victoryIcons,
-    cardInfantry,
-    cardArcher,
-    cardRider,
-    iconGold,
-    iconFood,
-    iconCrown,
-    troopInfantry,
-    troopArcher,
-    troopRider,
-  });
+  const images = await loadImages(
+    {
+      ground,
+      base,
+      victoryIcons,
+      cardInfantry,
+      cardArcher,
+      cardRider,
+      iconGold,
+      iconFood,
+      iconCrown,
+      troopInfantry,
+      troopArcher,
+      troopRider,
+    },
+    (loaded, total) => {
+      if (loaderFill) loaderFill.style.width = `${(loaded / total) * 100}%`;
+    },
+  );
   const root = document.getElementById('game');
   if (!root) return;
   const renderInput: RenderInput = {
@@ -117,6 +131,7 @@ const boot = async () => {
       rotate: text('controls.rotate'),
     },
   });
+  requestAnimationFrame(() => requestAnimationFrame(hideLoader));
 };
 
 void boot();
