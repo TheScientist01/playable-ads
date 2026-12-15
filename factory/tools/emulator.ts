@@ -39,12 +39,16 @@ export const createAvd = async (tools: Tools, config: FactoryConfig, run: Exec =
   if (!existsSync(avdDir(avd))) {
     await execText(run, need(tools, 'avdmanager'), ['create', 'avd', '-n', avd, '-k', image, '-d', device], {
       input: 'no\n',
-      env: tools.env,
+      // avdmanager finds the SDK from its own install folder (Homebrew's is not the SDK) and ignores
+      // ANDROID_HOME; pointing its tools dir inside the SDK is the only way to aim it.
+      env: { ...tools.env, AVDMANAGER_OPTS: `-Dcom.android.sdkmanager.toolsdir=${join(tools.sdkRoot, 'cmdline-tools', 'latest')}` },
       timeoutMs: 120_000,
     });
   }
   const ini = join(avdDir(avd), 'config.ini');
-  await writeFile(ini, withSettings(await readFile(ini, 'utf8'), AVD_SETTINGS));
+  // A data partition in a temporary place is wiped between boots, which breaks the goal snapshots.
+  const settings = (await readFile(ini, 'utf8')).replace(/^disk\.dataPartition\.path=.*\n?/m, '');
+  await writeFile(ini, withSettings(settings, AVD_SETTINGS));
 };
 
 const booted = async (run: Exec, adb: string) => {
