@@ -3,26 +3,30 @@ import { clamp01, easeOutBack } from '../../../../runtime/easing';
 import { drawTapHint } from '../../../../runtime/tutorial-hand';
 import { AFTER_RALLY, ENEMY, LOOT, STAGE, type TroopKind } from '../config';
 import {
-  CARD,
   CARD_SLOTS,
   beat,
   cardRect,
+  cardTop,
   clockLeft,
   counterPoint,
   endButton,
   formatClock,
   handPoint,
-  hudLeft,
+  hudBottom,
   hudRight,
+  hudTop,
   living,
   lootShare,
   nextMatchButton,
+  portrait,
   rallyCooldown,
   rallyReady,
   scoutLeft,
   scouting,
   showHand,
   sinceRally,
+  stageOf,
+  starRowY,
   type Battle,
   type Rect,
 } from '../session';
@@ -67,25 +71,25 @@ const drawLeft = (c: CanvasRenderingContext2D, s: Battle, { art, copy }: RenderI
   const gold = counterPoint(s, 'gold');
   const food = counterPoint(s, 'food');
   sprite(c, art.sprites, 'gold', gold.x, gold.y, 36);
-  text(c, formatNumber(values.gold), gold.x + 24, 20, { size: 27 });
-  bar(c, gold.x + 26, 38, 122, 0.62, '#fff27a', '#d9a514');
+  text(c, formatNumber(values.gold), gold.x + 24, gold.y - 2, { size: 27 });
+  bar(c, gold.x + 26, gold.y + 16, 122, 0.62, '#fff27a', '#d9a514');
   sprite(c, art.sprites, 'food', food.x, food.y, 34);
-  text(c, formatNumber(values.food), food.x + 24, 20, { size: 27 });
-  bar(c, food.x + 26, 38, 122, 0.78, '#ffb070', '#d0461c');
+  text(c, formatNumber(values.food), food.x + 24, food.y - 2, { size: 27 });
+  bar(c, food.x + 26, food.y + 16, 122, 0.78, '#ffb070', '#d0461c');
   const b = endButton(s);
   const home = s.centerDownAt !== null;
   button(c, art.sprites, home ? copy.returnHome : copy.endBattle, b.x, b.y, b.w, b.h, home ? 'green' : 'red', 22);
   const cx = b.x + 88;
   if (scouting(s)) {
-    text(c, copy.battleStarts, cx, 117, { size: 17, italic: true, align: 'center', fill: PALE });
-    text(c, `${scoutLeft(s)}s`, cx, 142, { size: 28, align: 'center' });
+    text(c, copy.battleStarts, cx, b.y + 65, { size: 17, italic: true, align: 'center', fill: PALE });
+    text(c, `${scoutLeft(s)}s`, cx, b.y + 90, { size: 28, align: 'center' });
   } else {
-    text(c, copy.timeRemaining, cx, 117, { size: 17, italic: true, align: 'center', fill: PALE });
-    text(c, formatClock(clockLeft(s)), cx, 142, { size: 28, align: 'center' });
+    text(c, copy.timeRemaining, cx, b.y + 65, { size: 17, italic: true, align: 'center', fill: PALE });
+    text(c, formatClock(clockLeft(s)), cx, b.y + 90, { size: 28, align: 'center' });
   }
 };
 
-const STAR_ROW = { x: STAGE.width / 2, y: 22, gap: 41, size: 34 };
+const STAR_ROW = { gap: 41, size: 34 };
 /** HUD slots fill left to right in the order the stars were earned. */
 const earned = (s: Battle): { at: number; medal: SpriteName }[] => {
   const list: { at: number; medal: SpriteName; order: number }[] = [];
@@ -98,22 +102,23 @@ const earned = (s: Battle): { at: number; medal: SpriteName }[] => {
 /** Top centre: five star slots, "Destruction:" and the share destroyed, popping on each change. */
 const drawCenter = (c: CanvasRenderingContext2D, s: Battle, { art, copy }: RenderInput) => {
   if (scouting(s)) return;
-  for (let i = 0; i < 5; i++) sprite(c, art.sprites, 'starEmpty', STAR_ROW.x + (i - 2) * STAR_ROW.gap, STAR_ROW.y, STAR_ROW.size);
+  const row = { x: stageOf(s).width / 2, y: starRowY(s) };
+  for (let i = 0; i < 5; i++) sprite(c, art.sprites, 'starEmpty', row.x + (i - 2) * STAR_ROW.gap, row.y, STAR_ROW.size);
   earned(s).forEach((star, i) => {
     const age = s.time - star.at;
-    const x = STAR_ROW.x + (i - 2) * STAR_ROW.gap;
+    const x = row.x + (i - 2) * STAR_ROW.gap;
     const flash = clamp01(1 - age / 0.5);
     if (flash > 0) {
       c.save();
       c.globalAlpha = flash;
-      sprite(c, art.sprites, 'burst', x, STAR_ROW.y, STAR_ROW.size * (1.2 + flash * 1.2));
+      sprite(c, art.sprites, 'burst', x, row.y, STAR_ROW.size * (1.2 + flash * 1.2));
       c.restore();
     }
-    sprite(c, art.sprites, star.medal, x, STAR_ROW.y, STAR_ROW.size * (1.1 + 0.6 * flash));
+    sprite(c, art.sprites, star.medal, x, row.y, STAR_ROW.size * (1.1 + 0.6 * flash));
   });
-  text(c, copy.destruction, STAR_ROW.x, 50, { size: 17, italic: true, align: 'center', fill: PALE });
+  text(c, copy.destruction, row.x, row.y + 28, { size: 17, italic: true, align: 'center', fill: PALE });
   const pop = 1 + 0.15 * clamp01(1 - (s.time - s.percentAt) / 0.25);
-  text(c, `${s.percent}%`, STAR_ROW.x, 76, { size: 30 * pop, align: 'center', fill: '#fff4d6' });
+  text(c, `${s.percent}%`, row.x, row.y + 54, { size: 30 * pop, align: 'center', fill: '#fff4d6' });
 };
 
 const rankStar = (c: CanvasRenderingContext2D, { art }: RenderInput, x: number, y: number) => {
@@ -125,28 +130,29 @@ const rankStar = (c: CanvasRenderingContext2D, { art }: RenderInput, x: number, 
 const drawRight = (c: CanvasRenderingContext2D, s: Battle, input: RenderInput) => {
   const { art, copy } = input;
   const r = hudRight(s) - 12;
+  const t = hudTop(s);
   const values = shown(s);
-  rankStar(c, input, r - 14, 22);
-  text(c, `${ENEMY.tag} ${ENEMY.name}`, r - 34, 20, { size: 25, align: 'right' });
-  text(c, ENEMY.nation, r - 34, 42, { size: 15, italic: true, align: 'right', fill: '#d8d0e6' });
-  text(c, ENEMY.alliance, r - 34, 61, { size: 16, align: 'right' });
-  sprite(c, art.sprites, 'clan', r - 34 - measure(c, ENEMY.alliance, 16) - 14, 60, 20);
-  text(c, copy.availableLoot, r, 90, { size: 16, italic: true, align: 'right', fill: PALE });
+  rankStar(c, input, r - 14, t + 22);
+  text(c, `${ENEMY.tag} ${ENEMY.name}`, r - 34, t + 20, { size: 25, align: 'right' });
+  text(c, ENEMY.nation, r - 34, t + 42, { size: 15, italic: true, align: 'right', fill: '#d8d0e6' });
+  text(c, ENEMY.alliance, r - 34, t + 61, { size: 16, align: 'right' });
+  sprite(c, art.sprites, 'clan', r - 34 - measure(c, ENEMY.alliance, 16) - 14, t + 60, 20);
+  text(c, copy.availableLoot, r, t + 90, { size: 16, italic: true, align: 'right', fill: PALE });
   const rows: [string, SpriteName, number][] = [
     [formatNumber(values.availableGold), 'gold', 117],
     [formatNumber(values.availableFood), 'food', 152],
     [String(LOOT.available.medals), 'medalSmall', 186],
   ];
   for (const [value, icon, y] of rows) {
-    text(c, value, r - 26, y, { size: 26, align: 'right' });
-    sprite(c, art.sprites, icon, r - 10, y, 22);
+    text(c, value, r - 26, t + y, { size: 26, align: 'right' });
+    sprite(c, art.sprites, icon, r - 10, t + y, 22);
   }
-  text(c, copy.defeat, r, 230, { size: 16, italic: true, align: 'right', fill: PALE });
-  text(c, String(LOOT.defeatMedals), r - 26, 258, { size: 24, align: 'right', fill: '#ff3b2a' });
-  sprite(c, art.sprites, 'medalSmall', r - 10, 258, 22);
-  text(c, copy.chanceAt, r, 298, { size: 16, italic: true, align: 'right', fill: PALE });
+  text(c, copy.defeat, r, t + 230, { size: 16, italic: true, align: 'right', fill: PALE });
+  text(c, String(LOOT.defeatMedals), r - 26, t + 258, { size: 24, align: 'right', fill: '#ff3b2a' });
+  sprite(c, art.sprites, 'medalSmall', r - 10, t + 258, 22);
+  text(c, copy.chanceAt, r, t + 298, { size: 16, italic: true, align: 'right', fill: PALE });
   const goods: SpriteName[] = ['purpleGem', 'gem', 'crate', 'berries', 'shardC', 'flag'];
-  goods.slice(0, 5).forEach((name, i) => sprite(c, art.sprites, name, r - 48 + (i % 2) * 38, 326 + Math.floor(i / 2) * 30, 22));
+  goods.slice(0, 5).forEach((name, i) => sprite(c, art.sprites, name, r - 48 + (i % 2) * 38, t + 326 + Math.floor(i / 2) * 30, 22));
 };
 
 /** Scouting only: the green "Next Match 250" button, sliding out on the first drop. */
@@ -250,20 +256,26 @@ const hintFor = (s: Battle, { copy }: RenderInput) => {
   return s.selected === 'longbow' || s.stock.pikeman <= 0 ? copy.hintDeployLongbow : copy.hintDeployPikeman;
 };
 
+/** Portrait shades from the screen's very edge (behind the notch too) and deeper, over the star row. */
 const drawTopShade = (c: CanvasRenderingContext2D, s: Battle) => {
-  const g = c.createLinearGradient(0, 0, 0, 150);
-  g.addColorStop(0, 'rgba(8, 6, 4, 0.42)');
+  const tall = portrait(s);
+  const from = tall ? s.view.top : 0;
+  const to = hudTop(s) + (tall ? 260 : 150);
+  const g = c.createLinearGradient(0, from, 0, to);
+  g.addColorStop(0, `rgba(8, 6, 4, ${tall ? 0.55 : 0.42})`);
   g.addColorStop(1, 'rgba(8, 6, 4, 0)');
   c.fillStyle = g;
-  c.fillRect(s.view.left, 0, s.view.right - s.view.left, 150);
+  c.fillRect(s.view.left, from, s.view.right - s.view.left, to - from);
 };
 
 const drawBottomShade = (c: CanvasRenderingContext2D, s: Battle) => {
-  const g = c.createLinearGradient(0, CARD.top - 30, 0, STAGE.height);
+  const from = cardTop(s) - 30;
+  const to = portrait(s) ? s.view.bottom : STAGE.height;
+  const g = c.createLinearGradient(0, from, 0, to);
   g.addColorStop(0, 'rgba(8, 6, 4, 0)');
   g.addColorStop(1, 'rgba(8, 6, 4, 0.5)');
   c.fillStyle = g;
-  c.fillRect(s.view.left, CARD.top - 30, s.view.right - s.view.left, STAGE.height - CARD.top + 30);
+  c.fillRect(s.view.left, from, s.view.right - s.view.left, to - from);
 };
 
 export const drawHud = (c: CanvasRenderingContext2D, s: Battle, input: RenderInput) => {
@@ -278,7 +290,7 @@ export const drawHud = (c: CanvasRenderingContext2D, s: Battle, input: RenderInp
   drawRight(c, s, input);
   drawNextMatch(c, s, input);
   drawCards(c, s, input);
-  hintLine(c, hintFor(s, input), STAGE.width / 2, 690, 22);
+  hintLine(c, hintFor(s, input), stageOf(s).width / 2, hudBottom(s) - 30, 22);
   c.restore();
 };
 
@@ -308,7 +320,9 @@ export const drawBanner = (c: CanvasRenderingContext2D, s: Battle, { art, copy }
   const slide = 1 - easeOutBack(clamp01(age / 0.3));
   c.save();
   c.globalAlpha = alpha;
-  c.translate(slide * -80, 0);
+  // Laid out for the 16:9 frame; portrait centres it on the screen's middle.
+  const cx = stageOf(s).width / 2;
+  c.translate(slide * -80, portrait(s) ? (s.view.top + s.view.bottom) / 2 - 420 : 0);
   const top = 396;
   const h = 94;
   const g = c.createLinearGradient(0, top, 0, top + h);
@@ -320,14 +334,14 @@ export const drawBanner = (c: CanvasRenderingContext2D, s: Battle, { art, copy }
   c.fillRect(s.view.left - 100, top, s.view.right - s.view.left + 200, h);
   const pop = easeOutBack(clamp01(age / 0.35));
   c.save();
-  c.translate(STAGE.width / 2, 344);
+  c.translate(cx, 344);
   c.rotate(age * 0.8);
   c.globalAlpha = alpha * 0.9;
   sprite(c, art.sprites, 'flash', 0, 0, 190 * pop);
   c.restore();
-  sprite(c, art.sprites, 'burst', STAGE.width / 2, 344, 120 * pop);
-  sprite(c, art.sprites, 'starGold', STAGE.width / 2, 344, 84 * pop);
+  sprite(c, art.sprites, 'burst', cx, 344, 120 * pop);
+  sprite(c, art.sprites, 'starGold', cx, 344, 84 * pop);
   const lines = [copy.banner50, copy.bannerCenter, copy.bannerTreaty.replace('{name}', ENEMY.name)];
-  lines.forEach((line, i) => text(c, line, STAGE.width / 2, 418 + i * 27, { size: 25, align: 'center', stroke: 0.08 }));
+  lines.forEach((line, i) => text(c, line, cx, 418 + i * 27, { size: 25, align: 'center', stroke: 0.08 }));
   c.restore();
 };

@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import { AFTER_RALLY, FINAL_PERCENT, RESULT, TIMELINE, TROOPS } from '../game/config';
+import { AFTER_RALLY, FINAL_PERCENT, HAND_POINT, RESULT, TIMELINE, TROOPS } from '../game/config';
 import {
+  CARD,
   allDeployed,
   building,
   cardRect,
   clockLeft,
   createBattle,
   deployPoint,
+  endButton,
   endCardVisible,
   finished,
   formatClock,
@@ -17,10 +19,13 @@ import {
   isStoreTarget,
   living,
   playNowButton,
+  portrait,
   rallyCooldown,
   rallyReady,
   showHand,
   step,
+  toScreen,
+  toWorld,
   type Battle,
 } from '../game/session';
 
@@ -190,18 +195,76 @@ describe('DomiNations "Flood the Field" playable', () => {
   it('Go Home and the end card open the store; the battlefield before them does not', () => {
     const s = followTheHand(10);
     expect(s.phase).toBe('won');
-    expect(isStoreTarget(s, center(goHomeButton()))).toBe(false);
+    expect(isStoreTarget(s, center(goHomeButton(s)))).toBe(false);
     run(s, RESULT.storeFrom + 0.05);
-    expect(isStoreTarget(s, center(goHomeButton()))).toBe(true);
+    expect(isStoreTarget(s, center(goHomeButton(s)))).toBe(true);
     expect(isStoreTarget(s, { x: 100, y: 300 })).toBe(false);
     run(s, RESULT.endCard);
     expect(isStoreTarget(s, { x: 100, y: 300 })).toBe(true);
-    expect(isStoreTarget(s, center(playNowButton()))).toBe(true);
+    expect(isStoreTarget(s, center(playNowButton(s)))).toBe(true);
   });
 
   it('the result card waits for the 85% surge and the 0s clock', () => {
     const s = followTheHand(11);
     expect(s.percent).toBe(85);
     expect(formatClock(clockLeft(s))).toBe('0s');
+  });
+});
+
+/** A 390×844 phone on the 720×1280 portrait stage, notch and home bar included. */
+const PHONE_VIEW = { left: 0, top: -139, right: 720, bottom: 1419 };
+const PHONE_SAFE = { left: 0, top: -52, right: 720, bottom: 1356 };
+const onPhone = (s: Battle) => {
+  s.view = { ...PHONE_VIEW };
+  s.safe = { ...PHONE_SAFE };
+  return s;
+};
+const within = (r: { x: number; y: number; w: number; h: number }, v: typeof PHONE_SAFE) =>
+  r.x >= v.left && r.y >= v.top && r.x + r.w <= v.right && r.y + r.h <= v.bottom;
+
+describe('on a portrait phone', () => {
+  it('the battlefield fills the screen and taps land where they are drawn', () => {
+    const s = onPhone(createBattle(1));
+    expect(portrait(s)).toBe(true);
+    const topLeft = toWorld(s, { x: PHONE_VIEW.left, y: PHONE_VIEW.top });
+    const bottomRight = toWorld(s, { x: PHONE_VIEW.right, y: PHONE_VIEW.bottom });
+    expect(bottomRight.x - topLeft.x).toBeCloseTo(560, 0);
+    const p = { x: 512, y: 333 };
+    const back = toWorld(s, toScreen(s, p));
+    expect(back.x).toBeCloseTo(p.x, 6);
+    expect(back.y).toBeCloseTo(p.y, 6);
+    // The meadow the hand taps and the Colosseum are both in the first frame.
+    const colosseum = building(s, 'colosseum');
+    for (const point of [HAND_POINT, colosseum?.anchor ?? HAND_POINT]) {
+      const at = toScreen(s, point);
+      expect(at.x).toBeGreaterThan(0);
+      expect(at.x).toBeLessThan(PHONE_VIEW.right);
+    }
+  });
+
+  it('the cards, End Battle and the store buttons stay clear of the notch and the home bar', () => {
+    const s = onPhone(createBattle(2));
+    for (const slot of ['rally', 'pikeman', 'longbow', 'tower', 'hero', 'spell'] as const) expect(within(cardRect(s, slot), PHONE_SAFE)).toBe(true);
+    expect(within(endButton(s), PHONE_SAFE)).toBe(true);
+    expect(within(goHomeButton(s), PHONE_SAFE)).toBe(true);
+    expect(within(playNowButton(s), PHONE_SAFE)).toBe(true);
+    expect(cardRect(s, 'rally').y + CARD.height).toBeGreaterThan(PHONE_SAFE.bottom - 80);
+  });
+
+  it('a viewer who follows the tutorial hand still wins within 30 s and lands on the store', () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const s = onPhone(createBattle(seed));
+      let last = -10;
+      runUntil(s, (state) => state.phase === 'won', 30, (state) => {
+        if (!showHand(state) || state.time - last < 0.4) return;
+        last = state.time;
+        tap(state, handPoint(state));
+      });
+      expect(s.phase).toBe('won');
+      expect(s.time).toBeLessThan(30);
+      expect(s.userTaps).toBeGreaterThan(3);
+      run(s, RESULT.storeFrom + 0.05);
+      expect(isStoreTarget(s, center(goHomeButton(s)))).toBe(true);
+    }
   });
 });

@@ -1,16 +1,16 @@
 import { roundRectPath } from '../../../../runtime/canvas-text';
 import { clamp01, easeOutBack, easeOutCubic } from '../../../../runtime/easing';
 import { RUBBLE, SPRITES, type Frame, type SpriteName } from '../atlas';
-import { STAGE, WORLD } from '../config';
+import { WORLD } from '../config';
 import {
   BLAST_SECONDS,
   CORPSE_SECONDS,
   LOOT_FLIGHT,
-  camera,
   counterPoint,
+  lens,
   standing,
   toScreen,
-  zoom,
+  toWorld,
   type Battle,
   type Building,
   type Fx,
@@ -57,13 +57,12 @@ export const drawTinted = (c: CanvasRenderingContext2D, sheet: HTMLImageElement 
 
 // ---------- the battlefield ----------
 
-/** Puts the world under the camera: stage px = (world px − camera) around a centre punch-in. */
+/** Puts the world under the camera: the lens's world point lands on its screen point, scaled. */
 export const applyCamera = (c: CanvasRenderingContext2D, s: Battle) => {
-  const cam = camera(s);
-  const z = zoom(s);
-  c.translate(STAGE.width / 2, STAGE.height / 2);
-  c.scale(z, z);
-  c.translate(-cam.x - STAGE.width / 2, -cam.y - STAGE.height / 2);
+  const { world, screen, scale } = lens(s);
+  c.translate(screen.x, screen.y);
+  c.scale(scale, scale);
+  c.translate(-world.x, -world.y);
 };
 
 /** The stitched plate, mirrored past its edges for screens wider than 16:9. */
@@ -74,13 +73,8 @@ export const drawWorld = (c: CanvasRenderingContext2D, s: Battle, image: HTMLIma
     c.fillRect(-400, -400, w + 800, h + 800);
     return;
   }
-  const cam = camera(s);
-  const z = zoom(s);
-  const half = { x: STAGE.width / 2, y: STAGE.height / 2 };
-  const left = cam.x + half.x + (s.view.left - half.x) / z;
-  const right = cam.x + half.x + (s.view.right - half.x) / z;
-  const top = cam.y + half.y + (s.view.top - half.y) / z;
-  const bottom = cam.y + half.y + (s.view.bottom - half.y) / z;
+  const { x: left, y: top } = toWorld(s, { x: s.view.left, y: s.view.top });
+  const { x: right, y: bottom } = toWorld(s, { x: s.view.right, y: s.view.bottom });
   for (const [fx, fy] of [[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
     if ((fx < 0 && left >= 0) || (fx > 0 && right <= w) || (fy < 0 && top >= 0) || (fy > 0 && bottom <= h)) continue;
     c.save();

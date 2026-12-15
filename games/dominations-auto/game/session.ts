@@ -13,6 +13,8 @@ import {
   HAND_POINT_ARCHERS,
   OPENING_FALLS,
   OPENING_POOL,
+  PORTRAIT_CAMERA,
+  PORTRAIT_STAGE,
   RESULT,
   STAGE,
   SWEEP,
@@ -282,10 +284,19 @@ export const lootShare = (s: Battle) => clamp01(s.percent / FINAL_PERCENT);
 
 // ---------- camera ----------
 
-export const camera = (s: Battle): Point => {
+/** Taller than wide: the renderer is drawing on the portrait stage. */
+export const portrait = (s: Battle) => s.view.bottom - s.view.top > s.view.right - s.view.left;
+export const stageOf = (s: Battle) => (portrait(s) ? PORTRAIT_STAGE : STAGE);
+
+const panProgress = (s: Battle) => {
   const since = sinceRally(s);
-  if (since === null) return CAMERA.start;
-  const t = easeInOutQuad(clamp01((since - AFTER_RALLY.panFrom) / (AFTER_RALLY.panTo - AFTER_RALLY.panFrom)));
+  if (since === null) return 0;
+  return easeInOutQuad(clamp01((since - AFTER_RALLY.panFrom) / (AFTER_RALLY.panTo - AFTER_RALLY.panFrom)));
+};
+
+/** Landscape: the world px at the 16:9 frame's top-left corner. */
+export const camera = (s: Battle): Point => {
+  const t = panProgress(s);
   return { x: lerp(CAMERA.start.x, CAMERA.end.x, t), y: lerp(CAMERA.start.y, CAMERA.end.y, t) };
 };
 
@@ -296,16 +307,33 @@ export const zoom = (s: Battle) => {
   return 1 + s.zoomPower * Math.sin((age / 0.6) * Math.PI);
 };
 
-export const toWorld = (s: Battle, p: Point): Point => {
-  const cam = camera(s);
+/** The world point under the screen point `screen`, and how many stage px one world px spans. */
+export type Lens = { world: Point; screen: Point; scale: number };
+
+export const lens = (s: Battle): Lens => {
   const z = zoom(s);
-  return { x: cam.x + STAGE.width / 2 + (p.x - STAGE.width / 2) / z, y: cam.y + STAGE.height / 2 + (p.y - STAGE.height / 2) / z };
+  if (portrait(s)) {
+    const { left, right, top, bottom } = s.view;
+    const base = Math.min((bottom - top) / WORLD.height, (right - left) / PORTRAIT_CAMERA.minWidth);
+    return {
+      world: { x: lerp(PORTRAIT_CAMERA.startX, PORTRAIT_CAMERA.endX, panProgress(s)), y: WORLD.height / 2 },
+      screen: { x: (left + right) / 2, y: (top + bottom) / 2 },
+      scale: base * z,
+    };
+  }
+  const cam = camera(s);
+  const half = { x: STAGE.width / 2, y: STAGE.height / 2 };
+  return { world: { x: cam.x + half.x, y: cam.y + half.y }, screen: half, scale: z };
+};
+
+export const toWorld = (s: Battle, p: Point): Point => {
+  const { world, screen, scale } = lens(s);
+  return { x: world.x + (p.x - screen.x) / scale, y: world.y + (p.y - screen.y) / scale };
 };
 
 export const toScreen = (s: Battle, p: Point): Point => {
-  const cam = camera(s);
-  const z = zoom(s);
-  return { x: STAGE.width / 2 + (p.x - cam.x - STAGE.width / 2) * z, y: STAGE.height / 2 + (p.y - cam.y - STAGE.height / 2) * z };
+  const { world, screen, scale } = lens(s);
+  return { x: screen.x + (p.x - world.x) * scale, y: screen.y + (p.y - world.y) * scale };
 };
 
 // ---------- layout (stage px) ----------
@@ -313,25 +341,55 @@ export const toScreen = (s: Battle, p: Point): Point => {
 /** The HUD keeps to the 16:9 frame, sliding out to the screen's edges on wider phones. */
 export const hudLeft = (s: Battle) => Math.max(s.safe.left, -200);
 export const hudRight = (s: Battle) => Math.min(s.safe.right, STAGE.width + 200);
+/** Portrait pins the HUD to the screen's top and bottom edges instead of the 16:9 frame. */
+export const hudTop = (s: Battle) => (portrait(s) ? s.safe.top : 0);
+export const hudBottom = (s: Battle) => (portrait(s) ? s.safe.bottom : STAGE.height);
 
-export const CARD = { width: 88, height: 106, gap: 8, top: 562 };
+export const CARD = { width: 88, height: 106, gap: 8 };
 export const CARD_SLOTS = ['rally', 'pikeman', 'longbow', 'tower', 'hero', 'spell'] as const;
 export type CardSlot = (typeof CARD_SLOTS)[number];
 
+/** The card row's top edge: 52 px of instruction line below it. */
+export const cardTop = (s: Battle) => hudBottom(s) - CARD.height - 52;
+
 export const cardRect = (s: Battle, slot: CardSlot | number): Rect => {
   const index = typeof slot === 'number' ? slot : CARD_SLOTS.indexOf(slot);
-  return { x: hudLeft(s) + 18 + index * (CARD.width + CARD.gap), y: CARD.top, w: CARD.width, h: CARD.height };
+  return { x: hudLeft(s) + 18 + index * (CARD.width + CARD.gap), y: cardTop(s), w: CARD.width, h: CARD.height };
 };
-export const endButton = (s: Battle): Rect => ({ x: hudLeft(s) + 12, y: 52, w: 178, h: 40 });
-export const nextMatchButton = (s: Battle): Rect => ({ x: hudRight(s) - 182, y: 476, w: 168, h: 56 });
-export const goHomeButton = (): Rect => ({ x: 487, y: 612, w: 306, h: 52 });
-export const playNowButton = (): Rect => ({ x: 490, y: 484, w: 300, h: 70 });
+export const endButton = (s: Battle): Rect => ({ x: hudLeft(s) + 12, y: hudTop(s) + 52, w: 178, h: 40 });
+export const nextMatchButton = (s: Battle): Rect => ({ x: hudRight(s) - 182, y: cardTop(s) - 86, w: 168, h: 56 });
+/** Portrait moves the star row and Destruction below the counters, clear of the food total. */
+export const starRowY = (s: Battle) => hudTop(s) + (portrait(s) ? 172 : 22);
+
+/** How tall the portrait result card is, from its title to Go Home. */
+const RESULT_HEIGHT = 800;
+
+/**
+ * The result card is laid out at 1280×720; portrait restacks its columns around the screen's
+ * middle. `top` is where the card's y = 0 lands.
+ */
+export const resultFrame = (s: Battle) => {
+  if (!portrait(s)) return { cx: STAGE.width / 2, top: 0, portrait: false };
+  return { cx: PORTRAIT_STAGE.width / 2, top: s.safe.top + Math.max(0, (s.safe.bottom - s.safe.top - RESULT_HEIGHT) / 2), portrait: true };
+};
+
+export const goHomeButton = (s: Battle): Rect => {
+  const { cx, top, portrait: tall } = resultFrame(s);
+  return { x: cx - 153, y: top + (tall ? 720 : 612), w: 306, h: 52 };
+};
+export const playNowButton = (s: Battle): Rect => {
+  const { cx, top, portrait: tall } = resultFrame(s);
+  return { x: cx - 150, y: top + (tall ? 560 : 484), w: 300, h: 70 };
+};
 /** Where the counters sit, for the loot that flies into them. */
-export const counterPoint = (s: Battle, kind: 'gold' | 'food'): Point => ({ x: hudLeft(s) + (kind === 'gold' ? 30 : 210), y: 22 });
+export const counterPoint = (s: Battle, kind: 'gold' | 'food'): Point => ({ x: hudLeft(s) + (kind === 'gold' ? 30 : 210), y: hudTop(s) + 22 });
 
 /** Taps on the HUD never drop troops. */
-const onHud = (s: Battle, p: Point) =>
-  p.y >= CARD.top - 8 || inside(p, endButton(s)) || p.y < 30 || (p.x > hudRight(s) - 150 && p.y < 420);
+const onHud = (s: Battle, p: Point) => {
+  const top = hudTop(s);
+  const panel = top + (portrait(s) ? 360 : 420);
+  return p.y >= cardTop(s) - 8 || inside(p, endButton(s)) || p.y < top + 30 || (p.x > hudRight(s) - 150 && p.y < panel);
+};
 
 // ---------- deploying ----------
 
@@ -893,7 +951,7 @@ export const endCardVisible = (s: Battle) => finished(s) && s.endTime >= RESULT.
 export const isStoreTarget = (s: Battle, p?: Point) => {
   if (!finished(s)) return false;
   if (endCardVisible(s)) return true;
-  return s.endTime >= RESULT.storeFrom && p !== undefined && inside(p, goHomeButton());
+  return s.endTime >= RESULT.storeFrom && p !== undefined && inside(p, goHomeButton(s));
 };
 
 // ---------- the clock ----------

@@ -5,9 +5,9 @@ import borgia from './assets/borgia.woff2';
 import rubble from './assets/rubble.webp';
 import sprites from './assets/sprites.webp';
 import world from './assets/world.webp';
-import { STAGE } from './game/config';
+import { PORTRAIT_STAGE, STAGE } from './game/config';
 import { createRenderer } from './game/render/create-renderer';
-import { createBattle, handlePointer, isStoreTarget, startBattle, step, type Battle } from './game/session';
+import { CARD, createBattle, handlePointer, isStoreTarget, startBattle, step, type Battle } from './game/session';
 import { TRANSLATIONS } from './translations';
 
 import type { BattleCopy, RenderInput } from './game/render/art';
@@ -89,6 +89,11 @@ const boot = async () => {
     renderInput,
     stage: STAGE,
     mutePosition: { x: 1236, y: 612 },
+    portrait: {
+      stage: PORTRAIT_STAGE,
+      // On the card row past the last card, like the landscape one, high enough to clear the replay button.
+      mutePosition: (safe) => ({ x: safe.right - 70, y: safe.bottom - 52 - CARD.height + 24 }),
+    },
     backdrop: '#1d2a12',
     isStoreTarget,
     storeLinks: {

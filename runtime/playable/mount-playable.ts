@@ -16,13 +16,18 @@ export type PlayableLabels = {
   rotate?: string;
 };
 
+/** Stage px, or worked out from the visible stage area clear of notches. */
+export type MutePosition = Point | ((safe: { left: number; top: number; right: number; bottom: number }) => Point);
+
 export type MountPlayableOptions<State, RenderInput> = {
   root: HTMLElement;
   engine: MiniGameEngine<State, RenderInput>;
   createState: (seed: number) => State;
   renderInput: RenderInput;
   stage: Stage;
-  mutePosition: { x: number; y: number };
+  mutePosition: MutePosition;
+  /** A second layout for screens taller than they are wide; without it they fit `stage`. */
+  portrait?: { stage: Stage; mutePosition: MutePosition };
   soundSprite?: SoundSprite;
   storeLinks: StoreLinks;
   /** Multi-step end cards can reserve taps outside the store CTA for the game. */
@@ -164,7 +169,11 @@ export const mountPlayable = <State, RenderInput>(
       bottom: parseFloat(style.paddingBottom),
       left: parseFloat(style.paddingLeft),
     };
-    const fit = fitStage(bounds, stage, safe);
+    const layout =
+      options.portrait && bounds.height > bounds.width
+        ? options.portrait
+        : { stage, mutePosition: options.mutePosition };
+    const fit = fitStage(bounds, layout.stage, safe);
     const pixelX = width / Math.max(1, bounds.width);
     const pixelY = height / Math.max(1, bounds.height);
     recordSafeInsets(canvas, {
@@ -173,7 +182,15 @@ export const mountPlayable = <State, RenderInput>(
       bottom: safe.bottom * pixelY,
       left: safe.left * pixelX,
     });
-    const { x, y } = options.mutePosition;
+    const { x, y } =
+      typeof layout.mutePosition === 'function'
+        ? layout.mutePosition({
+            left: (safe.left - fit.left) / fit.scaleX,
+            top: (safe.top - fit.top) / fit.scaleY,
+            right: (bounds.width - safe.right - fit.left) / fit.scaleX,
+            bottom: (bounds.height - safe.bottom - fit.top) / fit.scaleY,
+          })
+        : layout.mutePosition;
     muteButton.style.left = `${fit.left + x * fit.scaleX}px`;
     muteButton.style.top = `${fit.top + y * fit.scaleY}px`;
     return { ...fit, pixelX, pixelY };

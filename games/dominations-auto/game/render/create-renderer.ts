@@ -1,7 +1,7 @@
 import { drawParticles } from '../../../../runtime/effects';
 import { safeBounds, viewportBounds } from '../../../../runtime/stage-fit';
 import { STAGE } from '../config';
-import { camera, finished, type Battle } from '../session';
+import { camera, finished, portrait, type Battle } from '../session';
 
 import { drawBanner, drawHand, drawHud } from './hud';
 import { drawResult } from './result';
@@ -26,14 +26,15 @@ import type { RenderInput } from './art';
 const SHAKE_PX = 4;
 
 /**
- * On a portrait phone the 16:9 battle sits mid-screen; above and below it shows a dark, blurred
- * copy of the same view (drawn tiny, then stretched, which blurs it on any browser).
+ * On a screen taller than 16:9 but still landscape (a 4:3 tablet) the battle sits mid-screen;
+ * above and below it shows a dark, blurred copy of the same view (drawn tiny, then stretched,
+ * which blurs it on any browser). Portrait screens have their own stage and never need it.
  */
 const createBackdrop = () => {
   let canvas: HTMLCanvasElement | null = null;
   return (c: CanvasRenderingContext2D, s: Battle, world: HTMLImageElement | undefined) => {
     const { top, bottom, left, right } = s.view;
-    if (!world || (top >= -1 && bottom <= STAGE.height + 1)) return;
+    if (!world || portrait(s) || (top >= -1 && bottom <= STAGE.height + 1)) return;
     if (!canvas) {
       canvas = document.createElement('canvas');
       canvas.width = 48;
@@ -61,10 +62,12 @@ export const createRenderer = () => {
     s.safe = safeBounds(c);
     const { art } = input;
     c.save();
-    // The battle keeps to the 16:9 frame; wider screens see more of the battlefield sideways.
-    c.beginPath();
-    c.rect(s.view.left, Math.max(s.view.top, 0), s.view.right - s.view.left, Math.min(s.view.bottom, STAGE.height) - Math.max(s.view.top, 0));
-    c.clip();
+    // Landscape keeps the battle to the 16:9 frame; wider screens see more of the battlefield sideways.
+    if (!portrait(s)) {
+      c.beginPath();
+      c.rect(s.view.left, Math.max(s.view.top, 0), s.view.right - s.view.left, Math.min(s.view.bottom, STAGE.height) - Math.max(s.view.top, 0));
+      c.clip();
+    }
     if (s.shake > 0) c.translate(Math.sin(s.time * 83) * SHAKE_PX, Math.cos(s.time * 61) * SHAKE_PX * 0.7);
     c.save();
     applyCamera(c, s);

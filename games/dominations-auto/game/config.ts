@@ -11,6 +11,14 @@ export const WORLD = { width: 1720, height: 960 };
 /** Beats 1–3 frame the Colosseum; beat 4 eases over until the Town Center sits near (0.55, 0.65). */
 export const CAMERA = { start: { x: 0, y: 0 }, end: { x: 311, y: 187 } };
 
+/**
+ * Portrait screens get their own stage: the battlefield fills the height (at least `minWidth`
+ * world px across, so the meadow and the Colosseum share the first frame) and the camera follows
+ * the raid sideways, from the deploy meadow to the Town Center and the final surge (world px).
+ */
+export const PORTRAIT_STAGE = { width: 720, height: 1280 };
+export const PORTRAIT_CAMERA = { startX: 410, endX: 1060, minWidth: 560 };
+
 export type TroopKind = 'pikeman' | 'longbow';
 export const TROOP_KINDS: TroopKind[] = ['pikeman', 'longbow'];
 
