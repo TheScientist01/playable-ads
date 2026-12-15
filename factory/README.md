@@ -74,6 +74,18 @@ The stages, each writing to `factory/runs/<package>/<run-id>/<stage>/`:
 and `pnpm factory resume <run-id>` continues from that stage. A run id can be shortened to its unique
 end.
 
+## From a downloaded APK and a video (no Google Play, no device)
+
+```bash
+pnpm factory run com.nexonm.dominations.adk --apk ~/Downloads/game.xapk --video ~/Downloads/raid.mp4
+```
+
+`--apk` takes an `.apk`, a split bundle (`.xapk`, `.apkm`, `.apks`) or a folder with the APKs and OBB
+files. `--video` is any gameplay recording (a phone screen recording, a trailer, a YouTube capture):
+it replaces the play agent, so no emulator or phone is used. The art comes from the APK alone, which
+holds the interface, icons, effects and fonts. What a game downloads after its first launch (often the
+units, buildings and maps) is missing, and the code agent rebuilds those parts from the video.
+
 ## Playing on a phone
 
 Some Unity games draw only a black screen on the Android emulator on Apple Silicon (the emulator's

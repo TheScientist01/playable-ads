@@ -15,10 +15,11 @@ import { apkeepArgs, chooseSource, collectPackages } from '../stages/fetch.ts';
 import { entryHtml, registerGame, withViteInput } from '../stages/generate.ts';
 import { parseListing, remoteDirs, selectFiles } from '../stages/harvest.ts';
 import { actionNear, samplingRate } from '../stages/understand/frames.ts';
+import { recordingsOf } from '../stages/understand/understand-stage.ts';
 import { catalogLines, momentsMarkdown, parseMoments } from '../stages/understand/prompts.ts';
 import { pairFrames, provenanceCounts, reportHtml } from '../stages/verify/report.ts';
 import { FACTORY } from '../run/paths.ts';
-import { createRun, findRun } from '../run/state.ts';
+import { createRun, findRun, writeManifest } from '../run/state.ts';
 import { withSettings } from '../tools/emulator.ts';
 import { pythonArgs } from '../tools/sdk.ts';
 import { zipEntries } from '../tools/zip.ts';
@@ -37,12 +38,12 @@ describe('fetch', () => {
     expect(apkeepArgs('com.a.b', 'apk-pure', {}, '/out')).toEqual(['-a', 'com.a.b', '-d', 'apk-pure', '-o', 'acknowledge_dangers=true,arch=arm64-v8a', '/out']);
   });
 
-  it('unpacks an XAPK and puts the base APK before its splits', async () => {
+  it('unpacks a split-APK bundle and puts the base APK before its splits', async () => {
     const dir = await temp();
     const bundle = await temp();
     await mkdir(join(bundle, 'Android', 'obb', 'com.a.b'), { recursive: true });
     for (const file of ['config.arm64_v8a.apk', 'com.a.b.apk', 'Android/obb/com.a.b/main.1.com.a.b.obb']) await writeFile(join(bundle, file), 'x');
-    execFileSync('zip', ['-qr', join(dir, 'com.a.b.xapk'), '.'], { cwd: bundle });
+    execFileSync('zip', ['-qr', join(dir, 'com.a.b.apkm'), '.'], { cwd: bundle });
     const { apks, obbs } = await collectPackages(dir);
     expect(apks.map((file) => file.path.split('/').at(-1))).toEqual(['com.a.b.apk', 'config.arm64_v8a.apk']);
     expect(obbs).toHaveLength(1);
@@ -192,6 +193,24 @@ describe('understand', () => {
       ],
     });
     expect(lines).toEqual(['a1 | unit | archer walking | walk_1 64×64 | animation of 2 frames']);
+  });
+});
+
+describe('recordings to understand', () => {
+  const ffmpeg = ['/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg'].find((path) => existsSync(path));
+
+  it.skipIf(!ffmpeg)('prefers a video added by hand over the agent recording, and drops the agent log with it', async () => {
+    const { paths } = await createRun('com.a.b', { slug: 'game' }, new Date(), await temp());
+    const dir = paths.stage('play', 'recordings');
+    await mkdir(dir, { recursive: true });
+    const clip = (name: string) => execFileSync(ffmpeg!, ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=red:s=64x32:d=1', join(dir, name)]);
+    clip('segment-001.mp4');
+    await writeManifest(paths, 'play', { segments: [{ file: join(dir, 'segment-001.mp4'), startMs: 0, endMs: 1000 }] });
+    expect(await recordingsOf(paths, ffmpeg!)).toMatchObject({ agent: true, segments: [{ file: join(dir, 'segment-001.mp4') }] });
+    clip('mine.mp4');
+    const chosen = await recordingsOf(paths, ffmpeg!);
+    expect(chosen.agent).toBe(false);
+    expect(chosen.segments.map((segment) => segment.file.split('/').at(-1))).toEqual(['mine.mp4']);
   });
 });
 

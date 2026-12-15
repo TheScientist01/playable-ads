@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { basename } from 'node:path';
 
 import { completeJson } from '../../models/json.ts';
 import { recording, totalCost, type Usage } from '../../models/model.ts';
@@ -22,16 +23,21 @@ const SPEC_FRAMES = 72;
 export const momentsFile = (paths: RunPaths) => paths.stage('understand', 'moments.json');
 export const pickFile = (paths: RunPaths) => paths.stage('understand', 'pick.json');
 
-export const recordingsOf = async (paths: RunPaths, ffmpeg: string): Promise<Segment[]> => {
+/** The recordings to understand, and whether they are the agent's own (so its action log lines up with them). */
+export const recordingsOf = async (paths: RunPaths, ffmpeg: string): Promise<{ segments: Segment[]; agent: boolean }> => {
   const recorded = hasManifest(paths, 'play') ? (await readManifest<PlayManifest>(paths, 'play')).segments : [];
-  return recorded.length ? recorded : handRecordings(paths.stage('play', 'recordings'), ffmpeg);
+  const byHand = await handRecordings(paths.stage('play', 'recordings'), ffmpeg);
+  // A video someone added on purpose beats whatever the agent recorded before it gave up.
+  const added = byHand.filter((segment) => !recorded.some((own) => basename(own.file) === basename(segment.file)));
+  const kept = recorded.filter((segment) => existsSync(segment.file));
+  return added.length || !kept.length ? { segments: added, agent: false } : { segments: kept, agent: true };
 };
 
 export const understandStage: StageRunner = async ({ run, paths, config, tools, models, log }) => {
   const ffmpeg = need(tools, 'ffmpeg');
-  const segments = await recordingsOf(paths, ffmpeg);
+  const { segments, agent } = await recordingsOf(paths, ffmpeg);
   if (!segments.length) throw new Error(`No recordings in ${paths.stage('play', 'recordings')}.`);
-  const actions = await readActions(paths.stage('play', 'actions.jsonl'));
+  const actions = agent ? await readActions(paths.stage('play', 'actions.jsonl')) : [];
   const totalSeconds = segments.reduce((sum, segment) => sum + (segment.endMs - segment.startMs) / 1000, 0);
   const framesDir = paths.stage('understand', 'frames');
   await mkdir(framesDir, { recursive: true });

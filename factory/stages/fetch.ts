@@ -47,10 +47,13 @@ const walk = async (dir: string): Promise<string[]> => {
   return nested.flat();
 };
 
-/** Every APK and OBB under `dir`, unpacking XAPK bundles (APKPure's split-APK zips) in place. */
+/** Split-APK bundles are zips: `.xapk` (APKPure), `.apkm` (APKMirror), `.apks` (SAI, bundletool). */
+const BUNDLE = /\.(xapk|apkm|apks)$/i;
+
+/** Every APK and OBB under `dir`, unpacking split-APK bundles in place. */
 export const collectPackages = async (dir: string, run: Exec = defaultExec) => {
   for (const file of await walk(dir)) {
-    if (file.endsWith('.xapk')) await execText(run, 'unzip', ['-o', '-q', file, '-d', `${file.slice(0, -5)}-xapk`]);
+    if (BUNDLE.test(file)) await execText(run, 'unzip', ['-o', '-q', file, '-d', file.replace(BUNDLE, '-$1')]);
   }
   const files = await walk(dir);
   const entries = async (match: (file: string) => boolean) =>
@@ -70,8 +73,9 @@ export const fetchStage: StageRunner = async ({ run, paths, env, tools, log }) =
   let source: FetchManifest['source'];
   if (run.options.apkDir) {
     const from = resolve(run.options.apkDir);
-    if (!existsSync(from)) throw new Error(`No folder ${from}`);
-    await cp(from, out, { recursive: true });
+    if (!existsSync(from)) throw new Error(`No file or folder ${from}`);
+    // A single downloaded file or a folder of them (base APK, splits, OBBs).
+    await cp(from, (await stat(from)).isDirectory() ? out : join(out, basename(from)), { recursive: true });
     source = 'provided';
     log(`  using the files in ${from}`);
   } else {

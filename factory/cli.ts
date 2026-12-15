@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, writeFile } from 'node:fs/promises';
+import { basename, resolve } from 'node:path';
 
 import { loadConfig, loadEnv } from './config.ts';
 import { detectAvailability, modelPicker } from './models/select.ts';
@@ -34,7 +35,9 @@ const USAGE = `pnpm factory <command>
   setup                          install the emulator image, create the emulator, prepare Python
   run <package> [options]        start a run for a Play Store id, e.g. com.nexonm.dominations.adk
       --source google-play|apk-pure   where to download from (default: Google Play if configured)
-      --apk <dir>                     use APK/OBB files from a folder instead of downloading
+      --apk <file|dir>                use a downloaded .apk/.xapk/.apkm/.apks (or a folder with OBBs) instead of downloading
+      --video <file>                  a gameplay video (screen recording, YouTube download) instead of
+                                      the play agent: no emulator or phone, assets from the APK only
       --slug <name>                   folder name under games/ (default: from the package)
       --max-steps <n> --max-minutes <n>   the play agent's budget
   resume <run> [--skip-play]     continue a run; --skip-play uses recordings put in play/recordings/
@@ -111,7 +114,9 @@ const main = async () => {
       if (!pkg) throw new Error('Which game? `pnpm factory run <package>`');
       const source = flags.source as FetchSource | undefined;
       if (source && source !== 'google-play' && source !== 'apk-pure') throw new Error('--source is google-play or apk-pure');
-      const { state } = await createRun(pkg, {
+      const video = typeof flags.video === 'string' ? resolve(flags.video) : undefined;
+      if (video && !existsSync(video)) throw new Error(`No video ${video}`);
+      const { state, paths } = await createRun(pkg, {
         source,
         apkDir: typeof flags.apk === 'string' ? flags.apk : undefined,
         slug: typeof flags.slug === 'string' ? flags.slug : undefined,
@@ -119,6 +124,14 @@ const main = async () => {
         maxMinutes: number(flags['max-minutes']),
       });
       console.log(`Run ${state.id}: ${pkg} → games/${state.slug}/`);
+      if (video) {
+        // A gameplay video stands in for the play agent, so no emulator or phone is needed.
+        await mkdir(paths.stage('play', 'recordings'), { recursive: true });
+        await copyFile(video, paths.stage('play', 'recordings', basename(video)));
+        completeByHand(state, 'play', `video ${basename(video)}`);
+        completeByHand(state, 'harvest', 'skipped: no device, assets come from the APK only');
+        await saveRun(paths, state);
+      }
       await drive(state.id);
       return;
     }
