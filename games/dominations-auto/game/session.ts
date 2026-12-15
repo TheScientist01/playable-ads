@@ -1,6 +1,7 @@
 import { stepEffectsLayer, type EffectsLayer } from '../../../runtime/effects';
 import { clamp01, easeInOutQuad, lerp } from '../../../runtime/easing';
 import { createRandom, type Random } from '../../../runtime/random';
+import { ATLAS_TO_WORLD, BASE_FRAMES, TILE, WALLS } from './base-art';
 import {
   AFTER_RALLY,
   BATTLE_CLOCK,
@@ -35,6 +36,8 @@ export type View = { left: number; top: number; right: number; bottom: number };
 export type Building = {
   key: string;
   kind: BuildingKind;
+  sprite: string;
+  /** The sprite's bounds in world px. */
   rect: Rect;
   /** Where troops aim: the middle of the footprint. */
   anchor: Point;
@@ -63,6 +66,8 @@ export type Unit = {
   cooldown: number;
   attackAt: number;
   facing: 1 | -1;
+  /** Which of the game's three drawn headings it shows; west is east mirrored by `facing`. */
+  heading: Heading;
   diedAt: number | null;
   bornAt: number;
   moving: boolean;
@@ -89,6 +94,9 @@ export type Fx = { kind: FxKind; x: number; y: number; age: number; life: number
 export type Shard = { x: number; y: number; vx: number; vy: number; z: number; vz: number; spin: number; angle: number; size: number; sprite: 0 | 1 | 2; age: number; life: number };
 export type LootFly = { kind: 'gold' | 'food'; x: number; y: number; age: number; delay: number };
 export type Trap = { kind: 'ambush' | 'spikes'; x: number; y: number; at: number };
+export type Heading = 'e' | 'ne' | 'se';
+/** One wall segment; it crumbles when the army walks into it. */
+export type Wall = { sprite: string; x: number; y: number; brokenAt: number | null };
 export type Hold = { at: Point; next: number };
 
 export type Battle = EffectsLayer & {
@@ -97,6 +105,9 @@ export type Battle = EffectsLayer & {
   /** Time since the result card opened. */
   endTime: number;
   buildings: Building[];
+  walls: Wall[];
+  /** Where troops fell: the game marks each with a gravestone. */
+  graves: { x: number; y: number; at: number }[];
   units: Unit[];
   shots: Shot[];
   fx: Fx[];
@@ -151,29 +162,35 @@ const SHOT_BOLT_SPEED = 620;
 const SIEGE_SECONDS = 1.6;
 const RALLY_RETARGET_SECONDS = 3;
 
-const toRect = ([x0, y0, x1, y1]: readonly [number, number, number, number]): Rect => ({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
+/** How close (world px) a troop gets before a wall segment gives way. */
+const WALL_REACH = 20;
+
+const spriteRect = (name: string, x: number, y: number): Rect => {
+  const [, , w, h, ox, oy] = BASE_FRAMES[name];
+  return { x: x - ox * ATLAS_TO_WORLD, y: y - oy * ATLAS_TO_WORLD, w: w * ATLAS_TO_WORLD, h: h * ATLAS_TO_WORLD };
+};
 
 export const createBattle = (seed: number): Battle => ({
   phase: 'playing',
   time: 0,
   endTime: 0,
-  buildings: BUILDINGS.map((spec) => {
-    const rect = toRect(spec.rect);
-    return {
-      key: spec.key,
-      kind: spec.kind,
-      rect,
-      anchor: { x: rect.x + rect.w / 2, y: rect.y + rect.h * 0.6 },
-      rx: rect.w * 0.42,
-      ry: rect.h * 0.3,
-      hp: 1,
-      engagedAt: null,
-      fallAt: null,
-      destroyedAt: null,
-      hitAt: -1,
-      cooldown: 0.5,
-    };
-  }),
+  buildings: BUILDINGS.map((spec) => ({
+    key: spec.key,
+    kind: spec.kind,
+    sprite: spec.sprite,
+    rect: spriteRect(spec.sprite, spec.x, spec.y),
+    anchor: { x: spec.x, y: spec.y },
+    rx: (spec.footprint * TILE.width) / 2 * 0.8,
+    ry: (spec.footprint * TILE.height) / 2 * 0.8,
+    hp: 1,
+    engagedAt: null,
+    fallAt: null,
+    destroyedAt: null,
+    hitAt: -1,
+    cooldown: 0.5,
+  })),
+  walls: WALLS.map((w) => ({ sprite: w.sprite, x: w.x, y: w.y, brokenAt: null })),
+  graves: [],
   units: [],
   shots: [],
   fx: [],
@@ -314,9 +331,12 @@ export const lens = (s: Battle): Lens => {
   const z = zoom(s);
   if (portrait(s)) {
     const { left, right, top, bottom } = s.view;
-    const base = Math.min((bottom - top) / WORLD.height, (right - left) / PORTRAIT_CAMERA.minWidth);
+    const base = Math.max((bottom - top) / WORLD.height, (right - left) / PORTRAIT_CAMERA.width);
+    const half = (bottom - top) / base / 2;
+    const t = panProgress(s);
+    const y = Math.max(half, Math.min(WORLD.height - half, lerp(PORTRAIT_CAMERA.startY, PORTRAIT_CAMERA.endY, t)));
     return {
-      world: { x: lerp(PORTRAIT_CAMERA.startX, PORTRAIT_CAMERA.endX, panProgress(s)), y: WORLD.height / 2 },
+      world: { x: lerp(PORTRAIT_CAMERA.startX, PORTRAIT_CAMERA.endX, t), y },
       screen: { x: (left + right) / 2, y: (top + bottom) / 2 },
       scale: base * z,
     };
@@ -457,6 +477,7 @@ export const deploy = (s: Battle, p: Point, count?: number) => {
       cooldown: s.random.between(0.1, 0.5),
       attackAt: -1,
       facing: 1,
+      heading: 'se',
       diedAt: null,
       bornAt: s.time,
       moving: false,
@@ -611,6 +632,13 @@ const engage = (s: Battle, b: Building) => {
   if (b.engagedAt === null) b.engagedAt = s.time;
 };
 
+/** Turns a unit toward (dx, dy): east, or diagonally up or down the grid, mirrored for the west. */
+const face = (u: Unit, dx: number, dy: number) => {
+  u.facing = dx >= 0 ? 1 : -1;
+  const slope = Math.atan2(dy, Math.abs(dx));
+  u.heading = slope < -0.3 ? 'ne' : slope > 0.3 ? 'se' : 'e';
+};
+
 const stepUnit = (s: Battle, u: Unit, dt: number) => {
   const age = s.time - u.bornAt;
   if (age < 0.2) {
@@ -635,7 +663,7 @@ const stepUnit = (s: Battle, u: Unit, dt: number) => {
     const step = Math.min(d, speed * dt);
     u.x += (dx / d) * step;
     u.y += (dy / d) * step;
-    u.facing = dx >= 0 ? 1 : -1;
+    face(u, dx, dy);
     u.moving = true;
   } else {
     u.moving = false;
@@ -645,7 +673,7 @@ const stepUnit = (s: Battle, u: Unit, dt: number) => {
   if (!inRange || u.cooldown > 0) return;
   u.cooldown = TROOPS[u.kind].cooldown * s.random.between(0.85, 1.15);
   u.attackAt = s.time;
-  u.facing = b.anchor.x >= u.x ? 1 : -1;
+  face(u, b.anchor.x - u.x, b.anchor.y - u.y);
   engage(s, b);
   b.hitAt = s.time;
   if (u.kind === 'longbow') {
@@ -685,6 +713,7 @@ const kill = (s: Battle, u: Unit) => {
   if (u.diedAt !== null) return;
   u.diedAt = s.time;
   u.hp = 0;
+  s.graves.push({ x: u.x, y: u.y, at: s.time });
   s.fx.push({ kind: 'puff', x: u.x, y: u.y - 6, age: 0, life: 0.5, size: 26, seed: s.random.next() });
 };
 
@@ -891,6 +920,23 @@ const stepTraps = (s: Battle) => {
   }
 };
 
+/** Wall segments the army walks into crumble to rubble. */
+const stepWalls = (s: Battle) => {
+  const alive = aliveUnits(s);
+  for (const w of s.walls) {
+    if (w.brokenAt !== null) continue;
+    if (!alive.some((u) => Math.abs(u.x - w.x) < WALL_REACH && Math.abs(u.y - w.y) < WALL_REACH * 0.7)) continue;
+    w.brokenAt = s.time;
+    s.fx.push({ kind: 'dust', x: w.x, y: w.y, age: 0, life: 0.9, size: 46, seed: s.random.next() });
+    for (let i = 0; i < 4; i++) {
+      const a = s.random.between(0, Math.PI * 2);
+      const v = s.random.between(40, 90);
+      s.shards.push({ x: w.x, y: w.y - 8, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.5, z: 0, vz: s.random.between(90, 180), spin: s.random.between(-9, 9), angle: 0, size: s.random.between(5, 9), sprite: 2, age: 0, life: 0.7 });
+    }
+    cue(s, 'hit');
+  }
+};
+
 const stepFx = (s: Battle, dt: number) => {
   for (const f of s.fx) {
     f.age += dt;
@@ -1015,6 +1061,7 @@ export const step = (s: Battle, dt: number) => {
   const alive = aliveUnits(s);
   alive.forEach((u) => stepUnit(s, u, dt));
   separate(alive);
+  stepWalls(s);
   stepDefenses(s, dt);
   stepDirector(s);
   stepHealth(s);

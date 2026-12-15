@@ -1,7 +1,7 @@
-import { roundRectPath } from '../../../../runtime/canvas-text';
 import { clamp01, easeOutBack, easeOutCubic } from '../../../../runtime/easing';
-import { RUBBLE, SPRITES, type Frame, type SpriteName } from '../atlas';
-import { WORLD } from '../config';
+import { SPRITES, type Frame, type SpriteName } from '../atlas';
+import { ATLAS_TO_WORLD, BASE_FRAMES, FIRE_FRAMES, GRAVE, RUBBLE_SPRITES, TILE, TROOP_CLIPS } from '../base-art';
+import { TROOPS, WORLD } from '../config';
 import {
   BLAST_SECONDS,
   CORPSE_SECONDS,
@@ -17,7 +17,7 @@ import {
   type Unit,
 } from '../session';
 
-import { hash, sprite, text, WHITE, type BattleArt, type BattleCopy } from './art';
+import { baseSprite, sprite, text, WHITE, type BattleArt, type BattleCopy } from './art';
 
 // ---------- tinted copies of the white effect sprites ----------
 
@@ -65,8 +65,8 @@ export const applyCamera = (c: CanvasRenderingContext2D, s: Battle) => {
   c.translate(-world.x, -world.y);
 };
 
-/** The stitched plate, mirrored past its edges for screens wider than 16:9. */
-export const drawWorld = (c: CanvasRenderingContext2D, s: Battle, image: HTMLImageElement | undefined) => {
+/** The baked ground, mirrored past its edges for screens wider than 16:9. */
+export const drawGround = (c: CanvasRenderingContext2D, s: Battle, image: HTMLImageElement | undefined) => {
   const { width: w, height: h } = WORLD;
   if (!image) {
     c.fillStyle = '#4f7a2a';
@@ -85,153 +85,83 @@ export const drawWorld = (c: CanvasRenderingContext2D, s: Battle, image: HTMLIma
   }
 };
 
+/** The game's scorch marks, sized to the fallen building's footprint; broken walls leave a small one. */
 export const drawRubble = (c: CanvasRenderingContext2D, s: Battle, image: HTMLImageElement | undefined) => {
-  if (!image) return;
   for (const b of s.buildings) {
     if (b.destroyedAt === null) continue;
-    const entry = RUBBLE[b.key];
-    if (!entry) continue;
     const age = s.time - b.destroyedAt;
     if (age < 0.08) continue;
-    const [sx, sy, sw, sh] = entry.frame;
+    const across = (b.rx / 0.8) * 2;
+    const name = RUBBLE_SPRITES[across < TILE.width * 1.6 ? 0 : across < TILE.width * 2.6 ? 1 : 2];
     c.globalAlpha = clamp01((age - 0.08) / 0.15);
-    c.drawImage(image, sx, sy, sw, sh, entry.at[0], entry.at[1], sw, sh);
+    baseSprite(c, image, name, b.anchor.x, b.anchor.y, { scale: (across * 0.95) / (BASE_FRAMES[name][2] * ATLAS_TO_WORLD) });
+  }
+  for (const w of s.walls) {
+    if (w.brokenAt === null) continue;
+    c.globalAlpha = clamp01((s.time - w.brokenAt) / 0.15);
+    baseSprite(c, image, RUBBLE_SPRITES[0], w.x, w.y, { scale: 0.8 });
   }
   c.globalAlpha = 1;
 };
 
-/** Sprung traps leave their pits. */
-export const drawTraps = (c: CanvasRenderingContext2D, s: Battle) => {
+const TRAP_SPRITES = { ambush: 'Trap_Ambush_6_Sprung', spikes: 'Trap_Caltrops_6_Sprung' } as const;
+
+/** Sprung traps, as the game draws them once they have gone off. */
+export const drawTraps = (c: CanvasRenderingContext2D, s: Battle, image: HTMLImageElement | undefined) => {
   for (const trap of s.traps) {
-    const grow = clamp01((s.time - trap.at) / 0.25);
-    c.fillStyle = 'rgba(30, 20, 12, 0.75)';
-    for (let k = 0; k < (trap.kind === 'ambush' ? 1 : 4); k++) {
-      const ox = trap.kind === 'ambush' ? 0 : (hash(k * 3.1) - 0.5) * 34;
-      const oy = trap.kind === 'ambush' ? 0 : (hash(k * 7.7) - 0.5) * 18;
-      const r = (trap.kind === 'ambush' ? 16 : 6) * grow;
-      c.beginPath();
-      c.ellipse(trap.x + ox, trap.y + oy, r, r * 0.5, 0, 0, Math.PI * 2);
-      c.fill();
-    }
+    const grow = easeOutBack(clamp01((s.time - trap.at) / 0.25));
+    baseSprite(c, image, TRAP_SPRITES[trap.kind], trap.x, trap.y, { scale: grow });
   }
 };
 
-// ---------- troops ----------
+// ---------- buildings, walls and troops ----------
 
-const PIKE = { armour: '#a9b1bd', armourDark: '#535b68', shield: '#2f8bd6', shieldEdge: '#153f68', legs: '#2b2e35', shaft: '#5e4026', tip: '#e6edf5' };
-const BOW = { tunic: '#9b3b26', tunicLight: '#c9693a', helm: '#a6b0bc', legs: '#3b2a1e', bow: '#8a5a2b', string: '#efe6d0', skin: '#d9a982' };
-
-const drawPikeman = (c: CanvasRenderingContext2D, u: Unit, t: number) => {
-  const f = u.facing;
-  const walk = u.moving ? Math.sin(t * 13 * u.pace + u.id) : 0;
-  const thrust = Math.max(0, 1 - (t - u.attackAt) / 0.25);
-  const { x, y } = u;
-  c.fillStyle = 'rgba(0, 0, 0, 0.32)';
-  c.beginPath();
-  c.ellipse(x, y, 6.5, 2.6, 0, 0, Math.PI * 2);
-  c.fill();
-  c.strokeStyle = PIKE.legs;
-  c.lineWidth = 2.2;
-  c.beginPath();
-  c.moveTo(x - 2, y - 7);
-  c.lineTo(x - 2 + walk * 2.2, y - 0.5);
-  c.moveTo(x + 2, y - 7);
-  c.lineTo(x + 2 - walk * 2.2, y - 0.5);
-  c.stroke();
-  const bob = Math.abs(walk) * 0.8;
-  const body = c.createLinearGradient(x - 5, 0, x + 5, 0);
-  body.addColorStop(0, f > 0 ? PIKE.armourDark : PIKE.armour);
-  body.addColorStop(1, f > 0 ? PIKE.armour : PIKE.armourDark);
-  c.fillStyle = body;
-  roundRectPath(c, x - 4.6, y - 16 - bob, 9.2, 10, 2.5);
-  c.fill();
-  // The pike: slanted forward, thrust on a stab.
-  const reach = thrust * 5;
-  c.strokeStyle = PIKE.shaft;
-  c.lineWidth = 1.4;
-  c.beginPath();
-  c.moveTo(x - f * 3, y - 5 - bob);
-  c.lineTo(x + f * (8 + reach), y - 31 - bob + reach * 0.8);
-  c.stroke();
-  c.fillStyle = PIKE.tip;
-  c.beginPath();
-  c.arc(x + f * (8 + reach), y - 31 - bob + reach * 0.8, 1.4, 0, Math.PI * 2);
-  c.fill();
-  // Helmet.
-  c.fillStyle = PIKE.armour;
-  c.beginPath();
-  c.arc(x, y - 19.5 - bob, 3.6, 0, Math.PI * 2);
-  c.fill();
-  c.fillStyle = '#2a2d33';
-  c.fillRect(x + f * 0.5 - 1.5, y - 20 - bob, 3, 1.2);
-  // The blue shield on the front.
-  c.fillStyle = PIKE.shield;
-  c.strokeStyle = PIKE.shieldEdge;
-  c.lineWidth = 0.9;
-  roundRectPath(c, x + f * 3.2 - 3, y - 15.5 - bob, 6, 8, 1.6);
-  c.fill();
-  c.stroke();
-};
-
-const drawLongbow = (c: CanvasRenderingContext2D, u: Unit, t: number) => {
-  const f = u.facing;
-  const walk = u.moving ? Math.sin(t * 12 * u.pace + u.id) : 0;
-  const draw = clamp01(1 - (t - u.attackAt) / 0.3);
-  const { x, y } = u;
-  c.fillStyle = 'rgba(0, 0, 0, 0.3)';
-  c.beginPath();
-  c.ellipse(x, y, 5.5, 2.3, 0, 0, Math.PI * 2);
-  c.fill();
-  c.strokeStyle = BOW.legs;
-  c.lineWidth = 2;
-  c.beginPath();
-  c.moveTo(x - 1.8, y - 6.5);
-  c.lineTo(x - 1.8 + walk * 2, y - 0.5);
-  c.moveTo(x + 1.8, y - 6.5);
-  c.lineTo(x + 1.8 - walk * 2, y - 0.5);
-  c.stroke();
-  const body = c.createLinearGradient(0, y - 15, 0, y - 6);
-  body.addColorStop(0, BOW.tunicLight);
-  body.addColorStop(1, BOW.tunic);
-  c.fillStyle = body;
-  roundRectPath(c, x - 4, y - 15, 8, 9.5, 2.2);
-  c.fill();
-  c.fillStyle = '#f1ece2';
-  c.fillRect(x - 0.8, y - 14.5, 1.6, 8);
-  c.fillStyle = BOW.helm;
-  c.beginPath();
-  c.arc(x, y - 18, 3.3, Math.PI, 0);
-  c.fill();
-  c.fillStyle = BOW.skin;
-  c.beginPath();
-  c.arc(x + f * 0.6, y - 17.3, 2.3, 0, Math.PI);
-  c.fill();
-  // The longbow, bent on the draw.
-  const bx = x + f * 5;
-  c.strokeStyle = BOW.bow;
-  c.lineWidth = 1.5;
-  c.beginPath();
-  c.arc(bx - f * (3 + draw * 2), y - 12, 9, f > 0 ? -1.1 : Math.PI - 1.1 + 0.0, f > 0 ? 1.1 : Math.PI + 1.1);
-  c.stroke();
-  c.strokeStyle = BOW.string;
-  c.lineWidth = 0.6;
-  c.beginPath();
-  c.moveTo(bx - f * (3 + draw * 2) + f * 9 * Math.cos(1.1), y - 12 - 9 * Math.sin(1.1));
-  c.lineTo(bx - f * (2 + draw * 5), y - 12);
-  c.lineTo(bx - f * (3 + draw * 2) + f * 9 * Math.cos(1.1), y - 12 + 9 * Math.sin(1.1));
-  c.stroke();
-};
-
-export const drawUnits = (c: CanvasRenderingContext2D, s: Battle) => {
-  const sorted = [...s.units].sort((a, b) => a.y - b.y);
-  for (const u of sorted) {
-    c.save();
-    if (u.diedAt !== null) c.globalAlpha = clamp01(1 - (s.time - u.diedAt) / CORPSE_SECONDS) * 0.8;
-    else if (s.time - u.bornAt < 0.12) c.globalAlpha = clamp01((s.time - u.bornAt) / 0.12);
-    if (u.kind === 'pikeman') drawPikeman(c, u, s.time);
-    else drawLongbow(c, u, s.time);
-    c.restore();
+/** The frame a troop shows: its walk, attack or idle clip for its heading, mirrored for the west. */
+const troopFrame = (u: Unit, t: number) => {
+  const clips = TROOP_CLIPS[u.kind];
+  const sinceAttack = t - u.attackAt;
+  const state = u.moving ? 'walk' : sinceAttack < TROOPS[u.kind].cooldown * 1.6 ? 'attack' : 'idle';
+  const clip = clips[`${state}_${u.heading}`] ?? clips[`${state}_se`];
+  const n = clip.frames.length;
+  if (state === 'attack') {
+    // The swing fits inside the cooldown, so every hit plays a whole stroke.
+    const rate = Math.max(1, n / clip.fps / TROOPS[u.kind].cooldown);
+    return clip.frames[Math.min(n - 1, Math.floor(sinceAttack * clip.fps * rate))];
   }
+  return clip.frames[Math.floor(t * clip.fps * u.pace + u.id * 0.37 * n) % n];
+};
+
+const drawTroop = (c: CanvasRenderingContext2D, s: Battle, u: Unit, image: HTMLImageElement | undefined) => {
+  c.save();
+  if (u.diedAt !== null) c.globalAlpha = clamp01(1 - (s.time - u.diedAt) / CORPSE_SECONDS) * 0.8;
+  else if (s.time - u.bornAt < 0.12) c.globalAlpha = clamp01((s.time - u.bornAt) / 0.12);
+  c.fillStyle = 'rgba(0, 0, 0, 0.28)';
+  c.beginPath();
+  c.ellipse(u.x, u.y, 6, 2.6, 0, 0, Math.PI * 2);
+  c.fill();
+  baseSprite(c, image, troopFrame(u, s.time), u.x, u.y, { flip: u.facing < 0 });
+  c.restore();
+};
+
+/** Everything standing on the ground, drawn back to front so troops pass behind and in front of buildings. */
+export const drawScene = (c: CanvasRenderingContext2D, s: Battle, image: HTMLImageElement | undefined) => {
+  const items: { y: number; draw: () => void }[] = [];
+  for (const b of s.buildings) {
+    if (!standing(b)) continue;
+    // A hit jolts the building a pixel sideways.
+    const jolt = s.time - b.hitAt < 0.06 ? 1 : 0;
+    items.push({ y: b.anchor.y, draw: () => baseSprite(c, image, b.sprite, b.anchor.x + jolt, b.anchor.y) });
+  }
+  for (const w of s.walls) {
+    if (w.brokenAt === null) items.push({ y: w.y, draw: () => baseSprite(c, image, w.sprite, w.x, w.y) });
+  }
+  for (const u of s.units) items.push({ y: u.y, draw: () => drawTroop(c, s, u, image) });
+  for (const g of s.graves) {
+    const age = s.time - g.at - CORPSE_SECONDS * 0.5;
+    if (age < 0) continue;
+    items.push({ y: g.y, draw: () => baseSprite(c, image, GRAVE, g.x, g.y, { scale: 0.7 * easeOutBack(clamp01(age / 0.25)) }) });
+  }
+  items.sort((a, b) => a.y - b.y).forEach((item) => item.draw());
 };
 
 // ---------- projectiles, fire, bars ----------
@@ -276,7 +206,6 @@ export const drawFires = (c: CanvasRenderingContext2D, s: Battle, art: BattleArt
     firePoints(b)
       .slice(0, count)
       .forEach((p, i) => {
-        const flicker = 0.85 + 0.25 * Math.sin(s.time * 19 + i * 2.1 + b.anchor.x);
         c.save();
         c.globalCompositeOperation = 'lighter';
         const glow = c.createRadialGradient(p.x, p.y, 0, p.x, p.y, 22);
@@ -285,7 +214,8 @@ export const drawFires = (c: CanvasRenderingContext2D, s: Battle, art: BattleArt
         c.fillStyle = glow;
         c.fillRect(p.x - 22, p.y - 22, 44, 44);
         c.restore();
-        sprite(c, art.sprites, 'fire', p.x, p.y - 6 * flicker, 26 * flicker, 28 * (0.9 + 0.3 * Math.sin(s.time * 23 + i)));
+        const frame = FIRE_FRAMES[Math.floor(s.time * 14 + i * 3 + b.anchor.x) % FIRE_FRAMES.length];
+        baseSprite(c, art.base, frame, p.x, p.y + 8);
       });
   }
 };

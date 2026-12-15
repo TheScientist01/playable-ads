@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { AFTER_RALLY, FINAL_PERCENT, HAND_POINT, RESULT, TIMELINE, TROOPS } from '../game/config';
+import { AFTER_RALLY, FINAL_PERCENT, HAND_POINT, PORTRAIT_CAMERA, RESULT, TIMELINE, TROOPS, WORLD } from '../game/config';
 import {
   CARD,
   allDeployed,
@@ -228,7 +228,9 @@ describe('on a portrait phone', () => {
     expect(portrait(s)).toBe(true);
     const topLeft = toWorld(s, { x: PHONE_VIEW.left, y: PHONE_VIEW.top });
     const bottomRight = toWorld(s, { x: PHONE_VIEW.right, y: PHONE_VIEW.bottom });
-    expect(bottomRight.x - topLeft.x).toBeCloseTo(560, 0);
+    expect(bottomRight.x - topLeft.x).toBeLessThanOrEqual(PORTRAIT_CAMERA.width);
+    expect(topLeft.y).toBeGreaterThanOrEqual(-0.001);
+    expect(bottomRight.y).toBeLessThanOrEqual(WORLD.height + 0.001);
     const p = { x: 512, y: 333 };
     const back = toWorld(s, toScreen(s, p));
     expect(back.x).toBeCloseTo(p.x, 6);

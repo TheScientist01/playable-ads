@@ -2,9 +2,9 @@ import { loadImages, mountPlayable } from '../../runtime/playable/mount-playable
 
 import borgiaItalic from './assets/borgia-italic.woff2';
 import borgia from './assets/borgia.woff2';
-import rubble from './assets/rubble.webp';
+import base from './assets/base.webp';
+import ground from './assets/ground.webp';
 import sprites from './assets/sprites.webp';
-import world from './assets/world.webp';
 import { PORTRAIT_STAGE, STAGE } from './game/config';
 import { createRenderer } from './game/render/create-renderer';
 import { CARD, createBattle, handlePointer, isStoreTarget, startBattle, step, type Battle } from './game/session';
@@ -67,12 +67,12 @@ const loadFonts = async () => {
 };
 
 const boot = async () => {
-  const [images] = await Promise.all([loadImages({ world, rubble, sprites }), loadFonts()]);
+  const [images] = await Promise.all([loadImages({ ground, base, sprites }), loadFonts()]);
   const root = document.getElementById('game');
   if (!root) return;
   const renderInput: RenderInput = {
     copy: COPY,
-    art: { world: images.world, rubble: images.rubble, sprites: images.sprites },
+    art: { ground: images.ground, base: images.base, sprites: images.sprites },
   };
   mountPlayable<Battle, RenderInput>({
     root,

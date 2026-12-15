@@ -31,7 +31,7 @@ import {
   type Rect,
 } from '../session';
 
-import { button, formatNumber, hintLine, measure, PALE, sprite, text, WHITE, type RenderInput } from './art';
+import { baseImage, button, formatNumber, hintLine, measure, PALE, sprite, text, WHITE, type RenderInput } from './art';
 
 import type { SpriteName } from '../atlas';
 
@@ -167,10 +167,8 @@ const drawNextMatch = (c: CanvasRenderingContext2D, s: Battle, { art, copy }: Re
   sprite(c, art.sprites, 'gold', x + b.w / 2 + 26, b.y + 39, 20);
 };
 
-const CARD_ART: Record<(typeof CARD_SLOTS)[number], SpriteName> = {
+const CARD_ART: Record<Exclude<(typeof CARD_SLOTS)[number], TroopKind>, SpriteName> = {
   rally: 'rally',
-  pikeman: 'pikeman',
-  longbow: 'longbow',
   tower: 'tower',
   hero: 'hero',
   spell: 'spell',
@@ -236,7 +234,11 @@ const drawCards = (c: CanvasRenderingContext2D, s: Battle, input: RenderInput) =
     const empty = s.stock[kind] <= 0;
     const selected = !empty && s.selected === kind && s.rallyAt === null;
     if (selected) glowBorder(c, r, '#7fe8ff', 14);
-    drawCardArt(c, r, empty ? (`${kind}-grey` as SpriteName) : CARD_ART[kind], input);
+    c.save();
+    roundRectPath(c, r.x, r.y, r.w, r.h, 6);
+    c.clip();
+    baseImage(c, input.art.base, empty ? `card-${kind}-grey` : `card-${kind}`, r.x + r.w / 2, r.y + r.h / 2, r.w, r.h);
+    c.restore();
     // Spent cards count the troops still alive.
     const count = empty ? living(s, kind) : s.stock[kind];
     text(c, String(count), r.x + r.w - 6, r.y + r.h - 18, { size: 27, align: 'right', fill: WHITE });

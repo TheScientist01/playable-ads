@@ -1,9 +1,12 @@
+import { LAYOUT } from './base-art';
+
 import type { Point } from '../../../runtime/types';
 
 /**
  * "Flood the Field": DomiNations' raid screen as a 23-second playable. Landscape 16:9, laid out
- * at 1280×720 like the recording it is rebuilt from. The battlefield is a plate stitched from that
- * recording at its own scale (1 world px = 1 stage px), and the camera pans over it.
+ * at 1280×720 like the recording it is rebuilt from. The battlefield is the game's own art (its
+ * ground, buildings, walls and troops, decoded from its asset bundles) at the recording's scale
+ * (1 world px = 1 stage px), and the camera pans over it.
  */
 export const STAGE = { width: 1280, height: 720 };
 export const WORLD = { width: 1720, height: 960 };
@@ -12,12 +15,12 @@ export const WORLD = { width: 1720, height: 960 };
 export const CAMERA = { start: { x: 0, y: 0 }, end: { x: 311, y: 187 } };
 
 /**
- * Portrait screens get their own stage: the battlefield fills the height (at least `minWidth`
- * world px across, so the meadow and the Colosseum share the first frame) and the camera follows
- * the raid sideways, from the deploy meadow to the Town Center and the final surge (world px).
+ * Portrait screens get their own stage: `width` world px across (the meadow and the Colosseum share
+ * the first frame), never more than the battlefield is tall, and the camera follows the raid from
+ * the deploy meadow to the Town Center and the final surge (world px).
  */
 export const PORTRAIT_STAGE = { width: 720, height: 1280 };
-export const PORTRAIT_CAMERA = { startX: 410, endX: 1060, minWidth: 560 };
+export const PORTRAIT_CAMERA = { startX: 380, startY: 440, endX: 1040, endY: 580, width: 480 };
 
 export type TroopKind = 'pikeman' | 'longbow';
 export const TROOP_KINDS: TroopKind[] = ['pikeman', 'longbow'];
@@ -105,35 +108,17 @@ export type BuildingKind = 'house' | 'gold' | 'farm' | 'tower' | 'colosseum' | '
 export type BuildingSpec = {
   key: string;
   kind: BuildingKind;
-  /** World pixels: x0, y0, x1, y1 — the building as painted on the plate. */
-  rect: readonly [number, number, number, number];
+  /** The game's sprite for it, in base.webp. */
+  sprite: string;
+  /** World px: the middle of its footprint, where the sprite is anchored. */
+  x: number;
+  y: number;
+  /** Footprint, in grid tiles across. */
+  footprint: number;
 };
 
-/** Every building the raid can level, traced on the stitched battlefield. */
-export const BUILDINGS: readonly BuildingSpec[] = [
-  { key: 'observatory', kind: 'house', rect: [300, 148, 432, 262] },
-  { key: 'house-a', kind: 'house', rect: [233, 243, 330, 332] },
-  { key: 'barracks', kind: 'house', rect: [335, 253, 434, 352] },
-  { key: 'forge', kind: 'house', rect: [243, 330, 352, 432] },
-  { key: 'stall', kind: 'gold', rect: [398, 318, 447, 374] },
-  { key: 'house-b', kind: 'house', rect: [362, 408, 448, 488] },
-  { key: 'house-c', kind: 'house', rect: [428, 452, 508, 522] },
-  { key: 'colosseum', kind: 'colosseum', rect: [452, 260, 674, 474] },
-  { key: 'palace', kind: 'house', rect: [468, 84, 702, 266] },
-  { key: 'stone-house', kind: 'house', rect: [768, 252, 866, 346] },
-  { key: 'gold-a', kind: 'gold', rect: [868, 318, 1002, 442] },
-  { key: 'red-hall', kind: 'house', rect: [668, 478, 788, 578] },
-  { key: 'tower-a', kind: 'tower', rect: [588, 552, 652, 622] },
-  { key: 'tower-b', kind: 'tower', rect: [768, 556, 832, 624] },
-  { key: 'center', kind: 'center', rect: [878, 528, 1152, 788] },
-  { key: 'house-d', kind: 'house', rect: [1028, 403, 1116, 487] },
-  { key: 'tower-c', kind: 'tower', rect: [1123, 478, 1202, 566] },
-  { key: 'tower-d', kind: 'tower', rect: [1213, 523, 1292, 607] },
-  { key: 'siege', kind: 'house', rect: [1193, 678, 1302, 777] },
-  { key: 'house-e', kind: 'house', rect: [1103, 723, 1217, 817] },
-  { key: 'house-f', kind: 'house', rect: [828, 678, 927, 767] },
-  { key: 'tower-e', kind: 'tower', rect: [1018, 798, 1107, 887] },
-];
+/** Every building the raid can level, placed on the game's grid by art/build.py. */
+export const BUILDINGS: readonly BuildingSpec[] = LAYOUT;
 
 /** Towers, the Colosseum's archers and the Town Center shoot back. */
 export const DEFENSE: Partial<Record<BuildingKind, { range: number; cooldown: number; damage: number }>> = {

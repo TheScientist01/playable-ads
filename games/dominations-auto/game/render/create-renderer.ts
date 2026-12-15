@@ -16,9 +16,9 @@ import {
   drawRubble,
   drawShots,
   drawTrapLabels,
+  drawGround,
+  drawScene,
   drawTraps,
-  drawUnits,
-  drawWorld,
 } from './world';
 
 import type { RenderInput } from './art';
@@ -32,9 +32,9 @@ const SHAKE_PX = 4;
  */
 const createBackdrop = () => {
   let canvas: HTMLCanvasElement | null = null;
-  return (c: CanvasRenderingContext2D, s: Battle, world: HTMLImageElement | undefined) => {
+  return (c: CanvasRenderingContext2D, s: Battle, ground: HTMLImageElement | undefined) => {
     const { top, bottom, left, right } = s.view;
-    if (!world || portrait(s) || (top >= -1 && bottom <= STAGE.height + 1)) return;
+    if (!ground || portrait(s) || (top >= -1 && bottom <= STAGE.height + 1)) return;
     if (!canvas) {
       canvas = document.createElement('canvas');
       canvas.width = 48;
@@ -43,7 +43,7 @@ const createBackdrop = () => {
     const small = canvas.getContext('2d');
     if (!small) return;
     const cam = camera(s);
-    small.drawImage(world, cam.x, cam.y, STAGE.width, STAGE.height, 0, 0, 48, 27);
+    small.drawImage(ground, cam.x, cam.y, STAGE.width, STAGE.height, 0, 0, 48, 27);
     c.save();
     c.imageSmoothingEnabled = true;
     if (top < 0) c.drawImage(canvas, 0, 0, 48, 10, left, top, right - left, -top + 2);
@@ -71,11 +71,11 @@ export const createRenderer = () => {
     if (s.shake > 0) c.translate(Math.sin(s.time * 83) * SHAKE_PX, Math.cos(s.time * 61) * SHAKE_PX * 0.7);
     c.save();
     applyCamera(c, s);
-    drawWorld(c, s, art.world);
-    drawRubble(c, s, art.rubble);
-    drawTraps(c, s);
+    drawGround(c, s, art.ground);
+    drawRubble(c, s, art.base);
+    drawTraps(c, s, art.base);
     drawGroundFx(c, s, art);
-    drawUnits(c, s);
+    drawScene(c, s, art.base);
     drawFires(c, s, art);
     drawShots(c, s, art);
     drawAirFx(c, s, art);
@@ -84,7 +84,7 @@ export const createRenderer = () => {
     drawRallyMark(c, s, art);
     c.restore();
     c.restore();
-    backdrop(c, s, art.world);
+    backdrop(c, s, art.ground);
     drawTrapLabels(c, s, input.copy);
     drawLoot(c, s, art);
     if (!finished(s)) {

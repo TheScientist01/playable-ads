@@ -99,29 +99,3 @@ export const SPRITES = {
 } as const satisfies Record<string, Frame>;
 
 export type SpriteName = keyof typeof SPRITES;
-
-/** Each destroyed building's rubble: atlas frame, then where its top-left corner sits on the world plate. */
-export const RUBBLE: Readonly<Record<string, { frame: Frame; at: readonly [number, number] }>> = {
-  center: { frame: [0, 0, 294, 280], at: [868, 518] },
-  colosseum: { frame: [296, 0, 242, 234], at: [442, 250] },
-  palace: { frame: [540, 0, 254, 202], at: [458, 74] },
-  'gold-a': { frame: [796, 0, 154, 144], at: [858, 308] },
-  observatory: { frame: [0, 282, 152, 134], at: [290, 138] },
-  forge: { frame: [154, 282, 129, 122], at: [233, 320] },
-  'red-hall': { frame: [285, 282, 140, 120], at: [658, 468] },
-  barracks: { frame: [427, 282, 119, 119], at: [325, 243] },
-  siege: { frame: [548, 282, 129, 119], at: [1183, 668] },
-  'stone-house': { frame: [679, 282, 118, 114], at: [758, 242] },
-  'house-e': { frame: [799, 282, 134, 114], at: [1093, 713] },
-  'house-a': { frame: [0, 418, 117, 109], at: [223, 233] },
-  'house-f': { frame: [119, 418, 119, 109], at: [818, 668] },
-  'tower-e': { frame: [240, 418, 109, 109], at: [1008, 788] },
-  'tower-c': { frame: [351, 418, 99, 108], at: [1113, 468] },
-  'house-d': { frame: [452, 418, 108, 104], at: [1018, 393] },
-  'tower-d': { frame: [562, 418, 99, 104], at: [1203, 513] },
-  'house-b': { frame: [663, 418, 106, 100], at: [352, 398] },
-  'house-c': { frame: [771, 418, 100, 90], at: [418, 442] },
-  'tower-a': { frame: [873, 418, 84, 90], at: [578, 542] },
-  'tower-b': { frame: [0, 529, 84, 88], at: [758, 546] },
-  stall: { frame: [86, 529, 69, 76], at: [388, 308] },
-};

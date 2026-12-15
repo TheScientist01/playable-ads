@@ -1,9 +1,13 @@
 import { roundRectPath } from '../../../../runtime/canvas-text';
 import { SPRITES, type Frame, type SpriteName } from '../atlas';
+import { ATLAS_TO_WORLD, BASE_FRAMES } from '../base-art';
 
 export type BattleArt = {
-  world?: HTMLImageElement;
-  rubble?: HTMLImageElement;
+  /** The baked battlefield: grass, building pads, forest. */
+  ground?: HTMLImageElement;
+  /** Buildings, walls, rubble, traps, troop frames and card portraits. */
+  base?: HTMLImageElement;
+  /** HUD and effect sprites. */
   sprites?: HTMLImageElement;
 };
 
@@ -117,6 +121,38 @@ export const sprite = (
   const [sx, sy, sw, sh] = SPRITES[name] as Frame;
   const height = h ?? (w * sh) / sw;
   c.drawImage(sheet, sx, sy, sw, sh, x - w / 2, y - height / 2, w, height);
+};
+
+/** Draws a base.webp sprite with its anchor (a footprint's middle, a troop's feet) on (x, y), at world scale. */
+export const baseSprite = (
+  c: CanvasRenderingContext2D,
+  sheet: HTMLImageElement | undefined,
+  name: string,
+  x: number,
+  y: number,
+  { scale = 1, flip = false }: { scale?: number; flip?: boolean } = {},
+) => {
+  const frame = BASE_FRAMES[name];
+  if (!sheet || !frame) return;
+  const [sx, sy, sw, sh, ox, oy] = frame;
+  const k = ATLAS_TO_WORLD * scale;
+  if (!flip) {
+    c.drawImage(sheet, sx, sy, sw, sh, x - ox * k, y - oy * k, sw * k, sh * k);
+    return;
+  }
+  c.save();
+  c.translate(x, y);
+  c.scale(-1, 1);
+  c.drawImage(sheet, sx, sy, sw, sh, -ox * k, -oy * k, sw * k, sh * k);
+  c.restore();
+};
+
+/** Draws a base.webp sprite (a card portrait) stretched into a box centred on (x, y). */
+export const baseImage = (c: CanvasRenderingContext2D, sheet: HTMLImageElement | undefined, name: string, x: number, y: number, w: number, h: number) => {
+  const frame = BASE_FRAMES[name];
+  if (!sheet || !frame) return;
+  const [sx, sy, sw, sh] = frame;
+  c.drawImage(sheet, sx, sy, sw, sh, x - w / 2, y - h / 2, w, h);
 };
 
 /** A sprite stretched into a box by its middle, keeping `cap` px of each end crisp: the game's buttons. */

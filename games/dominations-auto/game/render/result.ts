@@ -4,7 +4,7 @@ import { FINAL_PERCENT, LOOT, RESULT } from '../config';
 import { endCardVisible, goHomeButton, playNowButton, resultAge, resultFrame, type Battle } from '../session';
 
 import { drawTinted } from './world';
-import { button, formatNumber, GOLD, hash, SERIF_ITALIC, sprite, text, type RenderInput } from './art';
+import { baseImage, button, formatNumber, GOLD, hash, SERIF_ITALIC, sprite, text, type RenderInput } from './art';
 
 import type { SpriteName } from '../atlas';
 
@@ -179,8 +179,8 @@ const drawVictory = (c: CanvasRenderingContext2D, s: Battle, input: RenderInput,
     sprite(c, art.sprites, 'crate', ...at(L.trade, -24, 88), 36);
     text(c, '+1', ...at(L.trade, 0, 90), { size: 26 });
     header(c, copy.troopsLost, ...at(L.troops, 0, 0), 170);
-    sprite(c, art.sprites, 'lost-pikeman', ...at(L.troops, -42, 54), 82);
-    sprite(c, art.sprites, 'lost-longbow', ...at(L.troops, 43, 58), 92);
+    baseImage(c, art.base, 'card-pikeman', ...at(L.troops, -42, 54), 62, 75);
+    baseImage(c, art.base, 'card-longbow', ...at(L.troops, 43, 54), 62, 75);
     text(c, '50', ...at(L.troops, -22, 94), { size: 26, align: 'center' });
     text(c, '15', ...at(L.troops, 64, 94), { size: 26, align: 'center' });
     c.restore();
