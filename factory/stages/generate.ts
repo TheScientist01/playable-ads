@@ -80,25 +80,34 @@ Do this:
 
 Match the real game's look as closely as the frames allow: layout, colours, fonts, timing and effects. It must show real gameplay.`;
 
-const ALLOWED_TOOLS = [
-  'Read',
-  'Write',
-  'Edit',
-  'Glob',
-  'Grep',
-  'Bash(npx tsc:*)',
-  'Bash(npx vitest:*)',
-  'Bash(node scripts/export-playable.mjs:*)',
-  'Bash(ffmpeg:*)',
-  'Bash(cwebp:*)',
-  'Bash(ffprobe:*)',
-  'Bash(cp:*)',
-  'Bash(mkdir:*)',
-  'Bash(ls:*)',
-  'Bash(mv:*)',
+const COMMANDS = ['npx tsc', 'npx vitest', 'node', 'python3', 'uv', 'ffmpeg', 'ffprobe', 'cwebp', 'sips', 'cd', 'cp', 'mv', 'mkdir', 'ls', 'which'];
+const READERS = ['cat', 'head', 'tail', 'wc', 'file', 'od', 'printf', 'echo', 'sort', 'find', 'du'];
+const ALLOWED_TOOLS = ['Read', 'Write', 'Edit', 'Glob', 'Grep', ...[...COMMANDS, ...READERS].map((command) => `Bash(${command}:*)`)];
+
+/** Blocked even with full access: nothing leaves this machine, and nothing outside the build is deleted or published. */
+const DENIED_TOOLS = [
+  'Bash(git push:*)',
+  'Bash(git reset:*)',
+  'Bash(git checkout:*)',
+  'Bash(git clean:*)',
+  'Bash(rm -rf:*)',
+  'Bash(sudo:*)',
+  'Bash(curl:*)',
+  'Bash(wget:*)',
+  'Bash(ssh:*)',
+  'Bash(scp:*)',
+  'Bash(npm publish:*)',
+  'Bash(pnpm publish:*)',
+  'WebFetch',
+  'WebSearch',
 ];
 
-/** Runs the code agent in the repo. Claude Code is the only agent backend wired so far. */
+/** Permission flags for the agent: an allow list by default, everything but the deny list with FACTORY_AGENT_FULL_ACCESS=1. */
+export const permissionArgs = (fullAccess: boolean) =>
+  fullAccess
+    ? ['--dangerously-skip-permissions', '--disallowedTools', ...DENIED_TOOLS]
+    : ['--permission-mode', 'acceptEdits', '--allowedTools', ...ALLOWED_TOOLS, '--disallowedTools', ...DENIED_TOOLS];
+
 /**
  * Runs the claude CLI as a code agent in the repo. Its event stream is kept raw in `streamFile` and passed
  * to `onStep` one readable line at a time, so a long build can be followed live.
@@ -107,10 +116,16 @@ export const runCodeAgent = async (
   choice: ModelChoice,
   prompt: string,
   addDir: string,
-  { streamFile, onStep, timeoutMs = 3 * 60 * 60_000 }: { streamFile: string; onStep: (line: string) => void; timeoutMs?: number },
+  {
+    streamFile,
+    onStep,
+    fullAccess = false,
+    timeoutMs = 3 * 60 * 60_000,
+  }: { streamFile: string; onStep: (line: string) => void; fullAccess?: boolean; timeoutMs?: number },
 ) => {
   if (choice.backend !== 'claude-cli') throw new Error(`The code role needs the claude-cli backend (configured: ${choice.backend}).`);
-  const args = ['-p', '--output-format', 'stream-json', '--verbose', '--model', choice.model, '--permission-mode', 'acceptEdits', '--add-dir', addDir, '--allowedTools', ...ALLOWED_TOOLS];
+  // The tool lists are variadic, so they go last; the prompt arrives on stdin.
+  const args = ['-p', '--output-format', 'stream-json', '--verbose', '--model', choice.model, '--add-dir', addDir, ...permissionArgs(fullAccess)];
   const child = spawn('claude', args, { cwd: REPO, stdio: ['pipe', 'pipe', 'pipe'] });
   const stream = createWriteStream(streamFile, { flags: 'a' });
   let result: { is_error?: boolean; result?: string; total_cost_usd?: number } | undefined;
@@ -154,6 +169,7 @@ export const generateStage: StageRunner = async ({ run, paths, config, env, log 
   log(`  follow it with \`pnpm factory watch ${run.id}\` or in ${readable}`);
   const result = await runCodeAgent(choice, prompt, paths.root, {
     streamFile: paths.stage('generate', 'agent.jsonl'),
+    fullAccess: env.FACTORY_AGENT_FULL_ACCESS === '1',
     onStep: (line) => {
       log(`    ${line}`);
       appendFileSync(readable, `${line}\n`);

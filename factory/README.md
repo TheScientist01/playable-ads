@@ -29,6 +29,7 @@ Optional, in `factory/.env.local` (gitignored; never commit it, never paste it a
 | `ANTHROPIC_API_KEY` | Claude through the API instead of the `claude` CLI. |
 | `OPENAI_API_KEY`, `GEMINI_API_KEY` | GPT-6.3 Astra / Gemini 4 for asset and video work. `cursor-agent login` works too. Without them Claude does these roles. |
 | `FACTORY_DEVICE` | Play on an Android phone over USB instead of the emulator: its serial from `adb devices`. |
+| `FACTORY_AGENT_FULL_ACCESS=1` | Let the code agent run any command without asking, except a deny list (git push/reset/checkout/clean, `rm -rf`, sudo, curl/wget/ssh, publishing, web access). Default: an allow list of the build commands it needs. |
 | `FACTORY_HEADLESS=0` | Show the emulator window while the agent plays. |
 
 The model ids live in `factory.config.json`, per role, first available backend wins. Check them

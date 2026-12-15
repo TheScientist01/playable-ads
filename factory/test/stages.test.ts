@@ -13,7 +13,7 @@ import { inBatches, parseLabels } from '../stages/catalog/label.ts';
 import { detectEngine } from '../stages/extract/engine.ts';
 import type { RawAsset } from '../stages/extract/extract-stage.ts';
 import { apkeepArgs, chooseSource, collectPackages } from '../stages/fetch.ts';
-import { entryHtml, registerGame, withViteInput } from '../stages/generate.ts';
+import { entryHtml, permissionArgs, registerGame, withViteInput } from '../stages/generate.ts';
 import { parseListing, remoteDirs, selectFiles } from '../stages/harvest.ts';
 import { actionNear, samplingRate } from '../stages/understand/frames.ts';
 import { recordingsOf } from '../stages/understand/understand-stage.ts';
@@ -232,6 +232,15 @@ describe('generate', () => {
     const once = withViteInput(config, 'clash');
     expect(once).toContain("        'dominations.html',\n        'clash.html',\n      ]");
     expect(withViteInput(once, 'clash')).toBe(once);
+  });
+
+  it('gives the agent an allow list by default and full access only on request, with the deny list either way', () => {
+    const normal = permissionArgs(false);
+    expect(normal).toEqual(expect.arrayContaining(['--permission-mode', 'acceptEdits', 'Bash(cwebp:*)', 'Bash(cd:*)', '--disallowedTools', 'Bash(git push:*)']));
+    expect(normal).not.toContain('--dangerously-skip-permissions');
+    const full = permissionArgs(true);
+    expect(full.slice(0, 2)).toEqual(['--dangerously-skip-permissions', '--disallowedTools']);
+    expect(full).toEqual(expect.arrayContaining(['Bash(curl:*)', 'Bash(rm -rf:*)']));
   });
 
   it('writes the entry page and registers it', async () => {
