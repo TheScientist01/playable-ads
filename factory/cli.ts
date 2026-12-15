@@ -42,7 +42,7 @@ const USAGE = `pnpm factory <command>
       --slug <name>                   folder name under games/ (default: from the package)
       --max-steps <n> --max-minutes <n>   the play agent's budget
   resume <run> [--skip-play]     continue a run; --skip-play uses recordings put in play/recordings/
-  pick <run> <n>                 checkpoint 1: build moment n
+  pick <run> <n>                 checkpoint 1: build storyboard n
   approve <run>                  checkpoint 2: accept the ad
   status <run>                   stage by stage state of a run
   watch <run>                    follow the code agent live while it builds the game
@@ -150,7 +150,7 @@ const main = async () => {
     case 'pick': {
       const paths = await findRun(positional[0] ?? '');
       const pick = Number(positional[1]);
-      if (!existsSync(momentsFile(paths))) throw new Error('This run has no moments to pick from yet.');
+      if (!existsSync(momentsFile(paths))) throw new Error('This run has no storyboards to pick from yet.');
       const count = (JSON.parse(readFileSync(momentsFile(paths), 'utf8')) as unknown[]).length;
       if (!Number.isInteger(pick) || pick < 1 || pick > count) throw new Error(`Pick a number from 1 to ${count}.`);
       await writeFile(pickFile(paths), JSON.stringify({ pick }));

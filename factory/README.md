@@ -2,7 +2,7 @@
 
 Takes an Android game from its Play Store id to a playable ad in this repo. An agent plays the game
 on an emulator while it is recorded, the game's own art is pulled out of the app, a person picks the
-moment to build, a code agent builds the ad under `games/<slug>/`, and a person approves it from a
+storyboard to build (the whole arc in 20–30 seconds, ending on the win), a code agent builds the ad under `games/<slug>/`, and a person approves it from a
 side-by-side report.
 
 Use it only for games whose owner has approved rebuilding their ad.
@@ -50,14 +50,16 @@ The stages, each writing to `factory/runs/<package>/<run-id>/<stage>/`:
 4. **extract**: Unity games: textures, sprites, audio, fonts and text out of the asset bundles.
    Other engines go to the screen backup (art rebuilt from the recording).
 5. **catalog**: drops noise, groups animation frames, and labels the art from contact sheets.
-6. **understand**: proposes 3–5 moments from the recording and **waits** (checkpoint 1):
+6. **understand**: works out the game logic from the recording and proposes 3–5 storyboards, each the
+   whole arc (first action to the victory screen) compressed into one 20–30 second ad from beats taken
+   anywhere in the recording, and **waits** (checkpoint 1):
 
    ```bash
    open factory/runs/<package>/<run-id>/understand/moments.md
    pnpm factory pick <run-id> 2
    ```
 
-   Then it writes `understand/spec.md` for the chosen moment.
+   Then it writes `understand/spec.md` for the chosen storyboard, with a beat-by-beat ad timeline.
 7. **generate**: a code agent builds `games/<slug>/` on the repo runtime, using extracted art first,
    then rebuilt, then generated, and records where every asset came from.
 8. **verify**: type check, the game's tests, the single-file export, the size limit, a headless

@@ -175,10 +175,19 @@ describe('understand', () => {
   });
 
   it('checks moments and lists them for the checkpoint', () => {
-    const moments = parseMoments({ moments: [{ title: 'Raid', why: 'loud', startSec: 10, endSec: 40, loop: 'tap to deploy', needs: ['archers'] }] }, 100);
-    expect(moments[0]).toMatchObject({ title: 'Raid', startSec: 10, endSec: 40 });
-    expect(() => parseMoments({ moments: [{ startSec: 50, endSec: 20 }] }, 100)).toThrow('time range');
-    expect(momentsMarkdown(moments, 'run1')).toContain('pnpm factory pick run1 <number>');
+    const beats = [
+      { title: 'Deploy', startSec: 10, endSec: 30, adSec: 6, viewer: 'tap to deploy' },
+      { title: 'Town Center', startSec: 60, endSec: 75, adSec: 10, viewer: 'tap the Town Center' },
+      { title: 'Victory', startSec: 180, endSec: 190, adSec: 8, viewer: 'victory screen' },
+    ];
+    const moments = parseMoments({ moments: [{ title: 'Raid', why: 'loud', loop: 'tap to deploy', needs: ['archers'], beats }] }, 200);
+    expect(moments[0]).toMatchObject({ title: 'Raid', startSec: 10, endSec: 190, adSeconds: 24 });
+    expect(() => parseMoments({ moments: [{ beats: [beats[0], { ...beats[1], startSec: 80, endSec: 20 }] }] }, 200)).toThrow('time range');
+    expect(() => parseMoments({ moments: [{ beats: [beats[0], beats[1], { ...beats[2], adSec: 30 }] }] }, 200)).toThrow('20–30 s');
+    expect(() => parseMoments({ moments: [{ beats: [beats[0]] }] }, 200)).toThrow('at least 2 beats');
+    const markdown = momentsMarkdown(moments, 'run1');
+    expect(markdown).toContain('(24 s ad)');
+    expect(markdown).toContain('pnpm factory pick run1 <number>');
   });
 
   it('lists labelled catalog assets, animations once', () => {

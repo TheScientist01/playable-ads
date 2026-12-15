@@ -10,6 +10,7 @@ import type { StageRunner } from '../run/pipeline.ts';
 import { readManifest, writeManifest, type RunState } from '../run/state.ts';
 import { formatLine } from './agent-log.ts';
 import type { CatalogManifest } from './catalog/catalog-stage.ts';
+import { AD_SECONDS } from './understand/prompts.ts';
 import type { UnderstandManifest } from './understand/understand-stage.ts';
 
 export type Provenance = { asset: string; from: 'extracted' | 'rebuilt' | 'generated'; source?: string };
@@ -62,7 +63,7 @@ ${spec}
 
 Materials:
 - Catalog of assets extracted from the game: ${catalogFile} (JSON: assets with id, path, role, description, size; animations as lists of ids).
-- Frames of the chosen moment, in order, with times in their names: ${frames.slice(0, 80).join(', ')}
+- Frames of each beat of the chosen storyboard, in order, with times in their names: ${frames.slice(0, 80).join(', ')}
 - The full recording frames and play log are under ${paths.root}.
 
 Do this:
@@ -71,8 +72,12 @@ Do this:
 2. Where the catalog has nothing usable, crop the element from the clearest frame (that is a "rebuilt" asset).
 3. Write the game: \`games/${run.slug}/main.ts\` with mountPlayable (landscape or portrait as the real game is), the session logic, renderers,
    translations (every visible string), sounds if the catalog has them, the tutorial hand, the win, and the end card with the store button.
+   Follow the spec's ad timeline: the whole arc compressed into ${AD_SECONDS.min}–${AD_SECONDS.max} seconds, ending on the win and the victory screen,
+   then the end card. A viewer who follows the tutorial hand reaches the victory screen by ${AD_SECONDS.max} s, and one who stops tapping
+   still gets there because the battle plays on by itself.
    \`${run.slug}.html\` and the Vite input are already registered.
-4. Write \`games/${run.slug}/test/*.test.ts\` covering the core loop, the win and the end card, like the DomiNations tests.
+4. Write \`games/${run.slug}/test/*.test.ts\` covering the core loop, the win and the end card, like the DomiNations tests, and that
+   stepping the session through the tutorial taps reaches the victory screen within ${AD_SECONDS.max} s of game time.
 5. Make these pass, fixing until they do: \`npx tsc --noEmit -p .\` and \`npx vitest run games/${run.slug}\`, then
    \`node scripts/export-playable.mjs ${run.slug}\`.
 6. Write \`${paths.stage('generate', 'assets.json')}\`: a JSON array of {"asset": "games/${run.slug}/assets/<file>", "from": "extracted" | "rebuilt" | "generated",
