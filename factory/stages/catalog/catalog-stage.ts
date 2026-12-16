@@ -60,15 +60,19 @@ export const catalogStage: StageRunner = async ({ paths, config, tools, models, 
   const model = recording(models('asset'), usage);
   log(`  labelling ${toLabel.length} images on ${sheets.length} sheets with ${model.name}`);
   const byId = new Map(assets.map((asset) => [asset.id, asset]));
+  const failures: string[] = [];
   await inBatches(sheets, PARALLEL, async (sheet, index) => {
     const items = toLabel.slice(index * perSheet, (index + 1) * perSheet);
     try {
       const labels = await labelSheet(model, sheet, items);
       for (const [n, label] of labels) Object.assign(byId.get(items[n - 1].id)!, label);
     } catch (error) {
-      log(`  sheet ${index + 1} could not be labelled: ${error instanceof Error ? error.message : error}`);
+      failures.push(error instanceof Error ? error.message : String(error));
+      log(`  sheet ${index + 1} could not be labelled: ${failures.at(-1)}`);
     }
   });
+  // One odd answer is skipped; every sheet failing is the model or the key, and unlabelled art would only hide it.
+  if (sheets.length && failures.length === sheets.length) throw new Error(`No sheet could be labelled: ${failures[0]}`);
   for (const animation of animations) {
     const label = byId.get(animation.frames[0]);
     for (const id of animation.frames.slice(1)) if (label?.role) Object.assign(byId.get(id)!, { role: label.role, description: label.description, tags: label.tags });

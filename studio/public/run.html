@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Run · Playable Studio</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/static/studio.css" />
+    <script type="module" src="/static/run.js"></script>
+  </head>
+  <body>
+    <main class="page">
+      <header class="masthead compact">
+        <p class="eyebrow"><a href="/">Playable Studio</a></p>
+        <h1 id="title">Loading…</h1>
+        <p class="status-line"><span class="pill" id="status"></span> <span id="status-detail"></span></p>
+        <p class="note small">Keep this page's address: it is the only way back to this run.</p>
+      </header>
+
+      <p class="error" id="error" role="alert" hidden></p>
+
+      <section class="card" id="steps-card">
+        <h2>Progress</h2>
+        <ol class="steps" id="steps"></ol>
+      </section>
+
+      <section class="card" id="storyboards-card" hidden>
+        <h2>Pick a storyboard</h2>
+        <p class="note">Each one squeezes the whole game, from the first move to the win, into one short ad. Pick the one to build.</p>
+        <div class="storyboards" id="storyboards"></div>
+      </section>
+
+      <section class="card" id="result-card" hidden>
+        <h2>Your playable</h2>
+        <div class="result-actions">
+          <a class="primary button" id="download" download>Download HTML</a>
+          <a class="button" id="open" target="_blank" rel="noopener">Open in a new tab</a>
+        </div>
+        <div class="preview"><iframe id="preview" title="Playable preview" sandbox="allow-scripts allow-popups"></iframe></div>
+        <ul class="checks" id="checks"></ul>
+        <div class="shots" id="shots"></div>
+        <p class="note small" id="cost"></p>
+      </section>
+
+      <section class="card" id="keys-card" hidden>
+        <h2>Your AI keys</h2>
+        <p class="note">This step calls the models again. Keys stay in this browser and go to the server only for this job.</p>
+        <div class="keys" id="keys">
+          <div class="field">
+            <label for="access">Access code</label>
+            <input id="access" name="access" type="password" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="anthropic">Anthropic <span class="tag">required</span></label>
+            <input id="anthropic" name="anthropic" type="password" autocomplete="off" placeholder="sk-ant-…" />
+          </div>
+          <div class="field">
+            <label for="openai">OpenAI <span class="tag optional">optional</span></label>
+            <input id="openai" name="openai" type="password" autocomplete="off" placeholder="sk-…" />
+          </div>
+          <div class="field">
+            <label for="gemini">Gemini <span class="tag optional">optional</span></label>
+            <input id="gemini" name="gemini" type="password" autocomplete="off" placeholder="AIza…" />
+          </div>
+        </div>
+      </section>
+
+      <section class="actions" id="actions">
+        <button type="button" class="primary" id="retry" hidden>Retry from the failed step</button>
+        <button type="button" class="danger" id="delete">Delete this run and its files</button>
+      </section>
+    </main>
+  </body>
+</html>

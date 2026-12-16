@@ -12,7 +12,8 @@
     "export:dominations": "node scripts/export-playable.mjs dominations",
     "preview": "vite preview",
     "test": "vitest run",
-    "factory": "node factory/cli.ts"
+    "factory": "node factory/cli.ts",
+    "studio": "node studio/server.ts"
   },
   "devDependencies": {
     "@types/node": "24.19.5",

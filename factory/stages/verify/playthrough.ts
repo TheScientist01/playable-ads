@@ -25,10 +25,19 @@ export type ViewportResult = {
   shots: string[];
 };
 
+/**
+ * Installed Google Chrome by default. `FACTORY_CHROME=bundled` uses Playwright's own Chromium (servers and containers,
+ * where its sandbox has no user namespaces), or set it to a browser executable.
+ */
+export const browserOptions = (chrome = process.env.FACTORY_CHROME) => {
+  if (!chrome) return { channel: 'chrome', headless: true };
+  return { headless: true, chromiumSandbox: false, ...(chrome === 'bundled' ? {} : { executablePath: chrome }) };
+};
+
 /** Opens the exported single-file ad offline at each size, taps through it like a viewer, and keeps screenshots. */
 export const playthrough = async (html: string, outDir: string, viewports = VIEWPORTS): Promise<ViewportResult[]> => {
   await mkdir(outDir, { recursive: true });
-  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  const browser = await chromium.launch(browserOptions());
   const results: ViewportResult[] = [];
   try {
     for (const viewport of viewports) {

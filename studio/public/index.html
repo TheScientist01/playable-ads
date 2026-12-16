@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Playable Studio</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/static/studio.css" />
+    <script type="module" src="/static/new.js"></script>
+  </head>
+  <body>
+    <main class="page">
+      <header class="masthead">
+        <p class="eyebrow">Playable Studio</p>
+        <h1>Turn a mobile game into a playable ad.</h1>
+        <p class="lede">
+          Upload the game's APK and a short gameplay video. The studio pulls the real art out of the app, watches the video to learn
+          how the game plays, and builds a single-file HTML playable you can download.
+        </p>
+      </header>
+
+      <form id="new-run" class="card" novalidate>
+        <section class="field" id="access-field" hidden>
+          <label for="access">Access code</label>
+          <input id="access" name="access" type="password" autocomplete="off" placeholder="Ask the studio owner for it" />
+        </section>
+
+        <section class="field">
+          <label for="game">Game</label>
+          <input id="game" name="game" type="text" required placeholder="DomiNations, or its Google Play link" autocomplete="off" />
+        </section>
+
+        <div class="drops">
+          <label class="drop" data-kind="apk">
+            <input type="file" name="apk" accept=".apk,.xapk,.apkm,.apks" />
+            <span class="drop-title">APK</span>
+            <span class="drop-hint">.apk, .xapk, .apkm or .apks. Unity games give the best art.</span>
+            <span class="drop-file"></span>
+            <span class="bar"><span></span></span>
+          </label>
+          <label class="drop" data-kind="video">
+            <input type="file" name="video" accept="video/*,.mkv" />
+            <span class="drop-title">Gameplay video</span>
+            <span class="drop-hint">1–5 minutes of real play, ideally through to a win.</span>
+            <span class="drop-file"></span>
+            <span class="bar"><span></span></span>
+          </label>
+        </div>
+
+        <fieldset class="keys" id="keys">
+          <legend>Your AI keys</legend>
+          <p class="note">
+            Runs are billed to your own accounts. Keys go to the server only to run your job: they are held in memory and in that job's
+            process, and never saved on the server.
+          </p>
+          <div class="field">
+            <label for="anthropic">Anthropic <span class="tag">required</span></label>
+            <input id="anthropic" name="anthropic" type="password" autocomplete="off" placeholder="sk-ant-…" />
+            <small>Claude writes and tests the game.</small>
+          </div>
+          <div class="field">
+            <label for="openai">OpenAI <span class="tag optional">optional</span></label>
+            <input id="openai" name="openai" type="password" autocomplete="off" placeholder="sk-…" />
+            <small>Used first to watch the video and label the art.</small>
+          </div>
+          <div class="field">
+            <label for="gemini">Gemini <span class="tag optional">optional</span></label>
+            <input id="gemini" name="gemini" type="password" autocomplete="off" placeholder="AIza…" />
+            <small>Used for the same work when there is no OpenAI key. Without either, Claude does it.</small>
+          </div>
+          <label class="check"><input type="checkbox" name="remember" /> Remember my keys in this browser</label>
+        </fieldset>
+
+        <label class="check owner"><input type="checkbox" name="owner" /> I own this game or have its owner's permission to build an ad from its art.</label>
+
+        <p class="error" id="error" role="alert" hidden></p>
+        <button type="submit" class="primary" id="submit">Generate the playable</button>
+        <p class="note small" id="limits"></p>
+      </form>
+    </main>
+  </body>
+</html>

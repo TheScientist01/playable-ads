@@ -1,0 +1,12 @@
+**/node_modules
+**/__pycache__
+**/.DS_Store
+**/.env*
+.git
+dist
+coverage
+.vercel
+factory/runs
+factory/test
+studio/data
+studio/test
