@@ -65,6 +65,9 @@ Materials:
 - Catalog of assets extracted from the game: ${catalogFile} (JSON: assets with id, path, role, description, size; animations as lists of ids).
 - Frames of each beat of the chosen storyboard, in order, with times in their names: ${frames.slice(0, 80).join(', ')}
 - The full recording frames and play log are under ${paths.root}.
+- Official UI art from the game's marketing team, if there is any for this game: \`public/provided_assets/\` (WebP). Its README.md says
+  which game it belongs to, what each piece is and where it fits. Where a piece fits, use it in place of an extracted, rebuilt or generated
+  copy, and record it in assets.json as "extracted" with its \`public/provided_assets/<file>\` path as the source.
 
 Do this:
 1. Copy the assets you use into \`games/${run.slug}/assets/\`, converted to WebP with \`cwebp -q 85 in.png -o out.webp\` (it keeps transparency; ffmpeg here may have no WebP encoder), cropped and

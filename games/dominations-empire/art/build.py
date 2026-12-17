@@ -58,6 +58,15 @@ CHROME_SLICES = {
 CHROME_UI = {'confirm': 'confirm', 'pill': 'event_title_thin', 'dot': 'TrainingDot', 'dotFrame': 'TrainingDotFrame'}
 # The blue square button the game's own corner controls sit on, for the mute and replay buttons.
 CONTROL_SLICE = 'HUD_Atlas_HD@510_753'
+# The marketing team's own DomiNations UI art, WebP in the repo's public/provided_assets. Where a piece
+# fits, it wins over the copy cut from the APK:
+#   FtueHand          the game's tutorial hand, for every tap hint (its fingertip is the frame's origin)
+#   ftue_arrow        the game's yellow tutorial arrow, over whatever is to be tapped
+#   alliancebanner  the red war banner behind the BARBARIANS ATTACK! call
+#   DN_Logo1024x1863  the clean logo (the APK's carries seasonal decorations)
+#   button_toggle_off_blue  the whole blue square button under the mute and replay controls
+PROVIDED = os.path.join(os.path.dirname(os.path.dirname(GAME)), 'public', 'provided_assets')
+PROVIDED_PIECES = {'ftue_hand': ('FtueHand', 'height', 150), 'ftue_arrow': ('ftue_arrow', 'height', 111), 'war_banner': ('alliancebanner', 'width', 700)}
 
 # The tribe's camp, deep in the woods (grid c, r): the bone huts round its fire, a lean-to and a hut.
 CAMP = [('TownCenter_0m', 0, 0), ('House_0m_0', 3.2, 0.5, True), ('Barracks_01', 0.9, -3.2), ('HousePile_0m_0', -0.4, 3.2)]
@@ -396,6 +405,29 @@ def clips_of(sprites, bundle, wanted, rename=None):
     return out
 
 
+def provided(name):
+    """One of the marketing team's pieces from public/provided_assets."""
+    return Image.open(os.path.join(PROVIDED, name + '.webp')).convert('RGBA')
+
+
+def fit(im, side, size):
+    """`im` cropped to what it shows and scaled so its height (or width) is `size` px."""
+    im = im.crop(im.getbbox())
+    k = size / (im.height if side == 'height' else im.width)
+    return im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.LANCZOS)
+
+
+def fingertip(hand):
+    """Where the hand points: its most up-and-left solid pixel, as the hand points up and left."""
+    alpha = hand.getchannel('A').load()
+    best = None
+    for y in range(hand.height):
+        for x in range(hand.width):
+            if alpha[x, y] > 160 and (best is None or x + y < best[0] + best[1]):
+                best = (x, y)
+    return [best[0] + 4, best[1] + 4]
+
+
 def apk_texture(raw, prefix):
     return Image.open(glob.glob(os.path.join(raw, 'textures', f'{prefix}-*.png'))[0]).convert('RGBA')
 
@@ -447,6 +479,8 @@ def main(raw, roots):
     flat['star'] = sprites.image(STAR)
     ribbon = victory_ribbon(sprites.image(RIBBON))
     flat['ribbon'] = ribbon.resize((RIBBON_WIDTH, round(ribbon.height * RIBBON_WIDTH / ribbon.width)), Image.LANCZOS)
+    for name, (source, side, size) in PROVIDED_PIECES.items():
+        flat[name] = fit(provided(source), side, size)
     images |= flat
     chrome = {name: apk_slice(raw, piece) for name, piece in CHROME_SLICES.items()}
     chrome |= {name: sprites.image(piece) for name, piece in CHROME_UI.items()}
@@ -458,10 +492,8 @@ def main(raw, roots):
     roads, roads_rect = build_roads(sprites)
     roads.save(os.path.join(assets, 'roads.webp'), 'WEBP', quality=82, method=6)
 
-    apk_slice(raw, CONTROL_SLICE).resize((96, 95), Image.LANCZOS).save(os.path.join(assets, 'control.webp'), 'WEBP', quality=90, method=6)
-
-    logo = apk_texture(raw, 'DN_Logo_Atlas')
-    logo.crop(logo.getbbox()).resize((400, 400), Image.LANCZOS).save(os.path.join(assets, 'logo.webp'), 'WEBP', quality=88, method=6)
+    fit(provided('button_toggle_off_blue'), 'height', 96).save(os.path.join(assets, 'control.webp'), 'WEBP', quality=90, method=6)
+    fit(provided('DN_Logo1024x1863'), 'height', 400).save(os.path.join(assets, 'logo.webp'), 'WEBP', quality=88, method=6)
 
     frames = {}
     for name, (x, y, w, h) in spots.items():
@@ -470,6 +502,7 @@ def main(raw, roots):
             continue
         m, k = sprites.meta(name), scale_of[name]
         frames[name] = [x, y, w, h, round(m['originX'] * k, 1), round(m['originY'] * k, 1), round(k, 4)]
+    frames['ftue_hand'][4:6] = fingertip(flat['ftue_hand'])
     ages = {'camp': [placed(*b) for b in CAMP], 'stone': [placed(*b) for b in STONE], 'medieval': [placed(*b) for b in MEDIEVAL]}
     slots = [dict(zip('xy', map(lambda v: round(v, 1), world(c, r)))) for c, r in TOWER_SLOTS]
     kinds = lambda towers: json.dumps([{'key': k, 'sprite': s} for k, s in towers])

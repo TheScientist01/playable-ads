@@ -3,7 +3,7 @@ import { RESULT_REVEAL, REWARD_CROWNS, STAGE, STAR_DROP, VICTORY_STARS } from '.
 import { type Village } from '../session';
 import { FRAMES, MEDAL_SLOTS } from '../village-art';
 
-import { clamp01, drawGameButton, easeOutBack, formatNumber, icon, SERIF_ITALIC, text, wrap, type RenderInput } from './art';
+import { clamp01, drawGameButton, easeOutBack, formatNumber, ftueHand, icon, SERIF_ITALIC, text, wrap, type RenderInput } from './art';
 
 const COLUMN = { x: 712, title: 74, rows: 136, gap: 56, login: 318, note: 360 };
 export const CTA = { x: 600, y: 444, w: 230, h: 44 };
@@ -170,7 +170,7 @@ export const drawResult = (c: CanvasRenderingContext2D, s: Village, input: Rende
     drawGameButton(c, art.sprites, copy.cta, -CTA.w / 2, -CTA.h / 2, CTA.w, CTA.h, 24);
     c.restore();
     c.globalAlpha = 1;
-    if (t > 1.8) drawTapHint(c, { x: CTA.x + CTA.w * 0.9, y: CTA.y + CTA.h * 0.62 }, s.time, 'button');
+    if (t > 1.8) drawTapHint(c, { x: CTA.x + CTA.w * 0.9, y: CTA.y + CTA.h * 0.62 }, s.time, 'button', ftueHand(art.sprites));
   }
   c.restore();
 };

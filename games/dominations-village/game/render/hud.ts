@@ -31,6 +31,7 @@ import {
   drawSocket,
   easeOutBack,
   formatNumber,
+  ftueHand,
   icon,
   PANEL_INK,
   text,
@@ -126,8 +127,9 @@ const drawPrompt = (c: CanvasRenderingContext2D, s: Village, input: RenderInput)
   c.translate(0, rise * 90);
   drawPanel(c, input.art.sprites, r);
   const confirm = s.scene === 'confirm';
-  const middle = confirm ? r.x + (r.w - 54) / 2 + 6 : r.x + r.w / 2;
-  const width = confirm ? r.w - 80 : r.w - 30;
+  // Beside the tick, the text centres on the parchment left of it.
+  const middle = confirm ? r.x + (r.w - 51) / 2 : r.x + r.w / 2;
+  const width = confirm ? r.w - 81 : r.w - 30;
   text(c, label, middle, r.y + r.h / 2 + 1, { size: 20, align: 'center', fill: PANEL_INK, stroke: 0, maxWidth: width });
   if (s.scene === 'defense') {
     for (let i = 0; i < TOWER_COUNT; i++) {
@@ -218,10 +220,10 @@ const drawCoins = (c: CanvasRenderingContext2D, s: Village, art: VillageArt) => 
   }
 };
 
-const drawHint = (c: CanvasRenderingContext2D, s: Village) => {
+const drawHint = (c: CanvasRenderingContext2D, s: Village, art: VillageArt) => {
   if (s.idle < HINT_AFTER) return;
   const at = hintPoint(s);
-  if (at) drawTapHint(c, at, s.time);
+  if (at) drawTapHint(c, at, s.time, 'standard', ftueHand(art.sprites));
 };
 
 const CLOUDS = Array.from({ length: 26 }, (_, i) => {
@@ -268,5 +270,5 @@ export const drawHud = (c: CanvasRenderingContext2D, s: Village, input: RenderIn
   drawPrompt(c, s, input);
   drawPeonPicker(c, s, input);
   drawCoins(c, s, input.art);
-  drawHint(c, s);
+  drawHint(c, s, input.art);
 };

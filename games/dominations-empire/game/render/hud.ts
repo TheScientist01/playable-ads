@@ -32,6 +32,7 @@ import {
   drawPill,
   easeOutBack,
   formatNumber,
+  ftueHand,
   icon,
   PANEL_INK,
   piece,
@@ -260,11 +261,9 @@ const drawRaidAlarm = (c: CanvasRenderingContext2D, s: Village, input: RenderInp
     c.globalAlpha = 1 - clamp01((t - 1.8) / 0.4);
     c.translate(middle + shake, 150);
     c.scale(appear, appear);
-    const fill = c.createLinearGradient(0, -24, 0, 24);
-    fill.addColorStop(0, '#ffd2a0');
-    fill.addColorStop(0.5, '#ff5a2a');
-    fill.addColorStop(1, '#b81808');
-    text(c, input.copy.raid, 0, 0, { size: 50, align: 'center', fill, stroke: 0.12, shadow: true, maxWidth: 700 });
+    // The war cry on the game's red war banner (the marketing team's alliancebanner), in gold.
+    piece(c, input.art.sprites, 'war_banner', 0, 4, 540);
+    text(c, input.copy.raid, 0, 6, { size: 38, align: 'center', fill: goldFill(c, -14, 26), stroke: 0.12, shadow: true, maxWidth: 420 });
     c.restore();
   }
   if (s.raidWonAt !== null && s.scene === 'raid') {
@@ -279,7 +278,7 @@ const drawRaidAlarm = (c: CanvasRenderingContext2D, s: Village, input: RenderInp
   }
 };
 
-/** A green arrow bobbing over each empty plot, the next one larger. */
+/** The yellow tutorial arrow bobbing over each empty plot, the next one larger. */
 const drawPlotArrows = (c: CanvasRenderingContext2D, s: Village, sheet: HTMLImageElement | undefined) => {
   if (!plotsOpen(s)) return;
   const next = nextPlot(s);
@@ -320,11 +319,11 @@ const drawCoins = (c: CanvasRenderingContext2D, s: Village, art: VillageArt) => 
   }
 };
 
-const drawHint = (c: CanvasRenderingContext2D, s: Village) => {
+const drawHint = (c: CanvasRenderingContext2D, s: Village, art: VillageArt) => {
   if (s.idle < (s.scene === 'hook' ? HINT_AFTER.hook : HINT_AFTER.other)) return;
   if (s.scene === 'ageUp' && s.time - s.sceneAt < AGE_UP_ARMED + 0.3) return;
   const at = hintPoint(s);
-  if (at) drawTapHint(c, at, s.time, s.scene === 'ageUp' ? 'button' : 'standard');
+  if (at) drawTapHint(c, at, s.time, s.scene === 'ageUp' ? 'button' : 'standard', ftueHand(art.sprites));
 };
 
 export const drawHud = (c: CanvasRenderingContext2D, s: Village, input: RenderInput) => {
@@ -339,5 +338,5 @@ export const drawHud = (c: CanvasRenderingContext2D, s: Village, input: RenderIn
   drawAgeBar(c, s, input);
   drawCoins(c, s, input.art);
   drawRipples(c, s);
-  drawHint(c, s);
+  drawHint(c, s, input.art);
 };

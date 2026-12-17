@@ -3,7 +3,7 @@ import { RESULT_REVEAL, REWARD_CROWNS, STAGE, STAR_DROP, VICTORY_STARS } from '.
 import { type Village } from '../session';
 import { AGES, FRAMES, MEDAL_SLOTS } from '../village-art';
 
-import { clamp01, drawArrow, drawGameButton, easeOutBack, formatNumber, icon, piece, SERIF, SERIF_ITALIC, text, wrap, type RenderInput } from './art';
+import { clamp01, drawArrow, drawGameButton, easeOutBack, formatNumber, ftueHand, icon, piece, SERIF, SERIF_ITALIC, text, wrap, type RenderInput } from './art';
 
 const COLUMN = { x: 712, title: 64, ages: 156, names: 214, loot: 266, login: 322, note: 358 };
 export const CTA = { x: 600, y: 444, w: 230, h: 44 };
@@ -96,7 +96,7 @@ const drawJourney = (c: CanvasRenderingContext2D, s: Village, input: RenderInput
     if (i > 0) {
       c.save();
       c.globalAlpha *= clamp01(since / 0.2);
-      drawArrow(c, art.sprites, x - (step.dx - JOURNEY[i - 1].dx) / 2 + 6, COLUMN.ages, 'right', 26);
+      drawArrow(c, art.sprites, x - (step.dx - JOURNEY[i - 1].dx) / 2 + 6, COLUMN.ages, 'right', 26, 'arrow');
       c.restore();
     }
     piece(c, art.sprites, step.sprite, x, COLUMN.ages, step.width * pop);
@@ -213,7 +213,7 @@ export const drawResult = (c: CanvasRenderingContext2D, s: Village, input: Rende
     drawGameButton(c, art.sprites, copy.cta, -CTA.w / 2, -CTA.h / 2, CTA.w, CTA.h, 24);
     c.restore();
     c.globalAlpha = 1;
-    if (t > 2.1) drawTapHint(c, { x: CTA.x + CTA.w * 0.9, y: CTA.y + CTA.h * 0.62 }, s.time, 'button');
+    if (t > 2.1) drawTapHint(c, { x: CTA.x + CTA.w * 0.9, y: CTA.y + CTA.h * 0.62 }, s.time, 'button', ftueHand(art.sprites));
   }
   c.restore();
 };

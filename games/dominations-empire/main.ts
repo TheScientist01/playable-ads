@@ -34,12 +34,15 @@ const COPY: VillageCopy = {
   cta: text('result.cta'),
 };
 
-/** The corner controls sit on the game's blue square button, the icon in white, as its own HUD buttons. */
+/**
+ * The corner controls sit on the game's blue square button, the icon in white, as its own HUD buttons.
+ * The button's face is its top 80% (its lip is below), so each icon is centred on the face, 43% down.
+ */
 const CONTROLS_CSS = `
 .mg-mute svg,.mg-replay{border:0;border-radius:0;box-shadow:none;color:#fff;
   background:url(${control}) center/100% 100% no-repeat;filter:drop-shadow(0 2px 2px rgba(0,0,0,.45))}
-.mg-mute svg{padding:7px 8px 9px;width:min(22px,5vw);height:min(22px,5vw)}
-.mg-replay{width:48px;height:47px;padding-bottom:3px}
+.mg-mute svg{padding:6px 7px 12px;width:min(22px,5vw);height:min(22px,5vw)}
+.mg-replay{width:44px;height:48px;padding-bottom:7px}
 .mg-replay svg{width:24px;height:24px}
 `;
 

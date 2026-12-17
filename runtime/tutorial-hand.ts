@@ -10,6 +10,12 @@ import type { Point } from './types';
 
 type PointerPose = 'standard' | 'button';
 
+/**
+ * A game's own hand art in place of the cartoon one: draws the hand with its fingertip on the
+ * origin, about 84 px across, pointing up and to the left.
+ */
+export type HandArt = (context: CanvasRenderingContext2D) => void;
+
 export type HintRibbonStyle = {
   fontFamily: string;
   size: number;
@@ -76,17 +82,20 @@ const drawHand = (
   y: number,
   pressAmount: number,
   pose: PointerPose = 'standard',
+  hand?: HandArt,
 ) => {
   context.save();
   context.translate(x, y);
   const scale = HAND_SCALE * (1 - (1 - PRESSED_SCALE) * pressAmount);
   context.scale(scale, scale);
   if (pose === 'button') {
-    // Leave room for the palm below a button near the bottom of the screen.
-    context.rotate(-0.6);
+    // Leave room for the palm below a button near the bottom of the screen. A game's own hand art
+    // already leans, so it turns less.
+    context.rotate(hand ? -0.25 : -0.6);
     context.scale(0.84, 0.84);
   }
-  drawPointer(context);
+  if (hand) hand(context);
+  else drawPointer(context);
   context.restore();
 };
 
@@ -117,6 +126,7 @@ export const drawTapHint = (
   at: Point,
   clock: number,
   pose: PointerPose = 'standard',
+  hand?: HandArt,
 ) => {
   const cycle = (clock % TAP_CYCLE_SECONDS) / TAP_CYCLE_SECONDS;
   // 0–0.4 glide in, 0.4–0.55 press, 0.55–1 lift and drift back out.
@@ -132,7 +142,7 @@ export const drawTapHint = (
       : 0;
   if (cycle >= 0.42) drawRipples(context, at, (cycle - 0.42) / 0.5);
   const offset = (1 - approach) * APPROACH_DISTANCE;
-  drawHand(context, at.x + offset, at.y + offset, press, pose);
+  drawHand(context, at.x + offset, at.y + offset, press, pose, hand);
 };
 
 /** The hand pressing on `from`, carrying along a dotted path to `to`, lifting and fading. */

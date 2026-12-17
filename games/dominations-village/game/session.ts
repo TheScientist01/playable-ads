@@ -357,10 +357,11 @@ export const panelRect = (s: Village): Rect => {
   const width = s.scene === 'confirm' ? 330 : PANEL.width;
   return { x: middle - width / 2, y: Math.min(s.safe.bottom, STAGE.height + 60) - PANEL.height - 16, w: width, h: PANEL.height };
 };
-export const CHECK_RADIUS = 25;
+export const CHECK_RADIUS = 21;
+/** The green tick at the panel's right end, inside its gold frame; a little high, so its lip clears the frame too. */
 export const checkButton = (s: Village): Point => {
   const p = panelRect(s);
-  return { x: p.x + p.w - 30, y: p.y + p.h / 2 };
+  return { x: p.x + p.w - 40, y: p.y + p.h / 2 - 3 };
 };
 
 /** The two peasants to pick from, side by side under the intro's prompt: a portrait over a tick. */

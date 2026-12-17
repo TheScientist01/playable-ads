@@ -1,4 +1,5 @@
 import { roundRectPath } from '../../../../runtime/canvas-text';
+import type { HandArt } from '../../../../runtime/tutorial-hand';
 import { FRAMES, WORLD_PER_HD } from '../village-art';
 
 import type { Rect } from '../session';
@@ -238,7 +239,10 @@ export const drawCheckButton = (c: CanvasRenderingContext2D, sheet: HTMLImageEle
   icon(c, sheet, 'confirm', x, y + (height - radius * 2) / 2, height);
 };
 
-/** The game's green tutorial arrow, `size` px long, its tip at (x, y), pointing down or right. */
+/**
+ * One of the game's arrows, `size` px long, its tip at (x, y), pointing down or right: by default its
+ * yellow tutorial arrow (the marketing team's ftue_arrow) over what is to be tapped.
+ */
 export const drawArrow = (
   c: CanvasRenderingContext2D,
   sheet: HTMLImageElement | undefined,
@@ -246,8 +250,9 @@ export const drawArrow = (
   y: number,
   direction: 'down' | 'right',
   size: number,
+  piece = 'ftue_arrow',
 ) => {
-  const frame = FRAMES.arrow;
+  const frame = FRAMES[piece];
   if (!sheet || !frame) return;
   const [fx, fy, fw, fh] = frame;
   const w = (fw / fh) * size;
@@ -309,3 +314,18 @@ export const drawGameButton = (
   c.fillText(label, x + w / 2, y + h * 0.5);
   c.restore();
 };
+
+/** The game's own tutorial hand (the marketing team's FtueHand) for the tap hints, its fingertip on the origin. */
+export const ftueHand =
+  (sheet: HTMLImageElement | undefined): HandArt =>
+  (c) => {
+    const frame = FRAMES.ftue_hand;
+    if (!sheet || !frame) return;
+    const [fx, fy, fw, fh, ox, oy] = frame;
+    const k = 84 / fw;
+    // A soft shadow lifts the pale hand off the grass.
+    c.shadowColor = 'rgba(0, 0, 0, 0.5)';
+    c.shadowBlur = 8;
+    c.shadowOffsetY = 3;
+    c.drawImage(sheet, fx, fy, fw, fh, -ox * k, -oy * k, fw * k, fh * k);
+  };
