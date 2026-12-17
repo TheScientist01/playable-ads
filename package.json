@@ -8,8 +8,10 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build && pnpm export:dominations",
+    "build": "tsc --noEmit && vite build && pnpm export:dominations && pnpm export:village && pnpm export:village-v2",
     "export:dominations": "node scripts/export-playable.mjs dominations",
+    "export:village": "node scripts/export-playable.mjs dominations-village",
+    "export:village-v2": "node scripts/export-playable.mjs dominations-empire",
     "preview": "vite preview",
     "test": "vitest run",
     "factory": "node factory/cli.ts",

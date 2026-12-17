@@ -1,0 +1,22 @@
+/** Every text of the playable: its story's prompts, the age names DomiNations uses, and the victory screen. */
+export const TRANSLATIONS = {
+  'prompt.headline': { 'en-US': 'Your tribe needs room to grow!' },
+  'prompt.forest': { 'en-US': 'Tap the forest to clear it!' },
+  'prompt.chop': { 'en-US': 'Tap the trees to chop faster!' },
+  'prompt.towers': { 'en-US': 'Tap the glowing plots to build towers!' },
+  'banner.raid': { 'en-US': 'BARBARIANS ATTACK!' },
+  'banner.saved': { 'en-US': 'Village saved!' },
+  'button.ageUp': { 'en-US': 'AGE UP!' },
+  'age.camp': { 'en-US': 'Tribal Camp' },
+  'age.stone': { 'en-US': 'Stone Age' },
+  'age.medieval': { 'en-US': 'Medieval Age' },
+  'result.victory': { 'en-US': 'VICTORY!' },
+  'result.journey': { 'en-US': 'From Tribe to Empire!' },
+  'result.login': { 'en-US': 'Login To Save!' },
+  'result.note': { 'en-US': 'Download now, keep your empire and lead it through the ages!' },
+  'result.cta': { 'en-US': 'Play Now' },
+  'controls.mute': { 'en-US': 'Mute sound' },
+  'controls.unmute': { 'en-US': 'Unmute sound' },
+  'controls.replay': { 'en-US': 'Play again' },
+  'controls.rotate': { 'en-US': 'Rotate your phone to play' },
+} as const;

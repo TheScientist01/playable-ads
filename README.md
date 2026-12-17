@@ -1,11 +1,14 @@
 # Playable games
 
-One Vercel project serves four full-screen games. Share the game URL directly:
+One Vercel project serves these full-screen games. Share the game URL directly:
 
 - `https://<your-domain>/ludus`
 - `https://<your-domain>/cooking-diary`
 - `https://<your-domain>/toca-boca`
 - `https://<your-domain>/dominations`
+- `https://<your-domain>/dominations-v2`
+- `https://<your-domain>/dominations-village`
+- `https://<your-domain>/dominations-village-v2`
 
 `/` redirects to `/ludus`. Each page starts its own game without a menu. The games
 share a small canvas runtime, but each page loads only its own art and game logic.

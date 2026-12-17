@@ -9,6 +9,7 @@
     { "source": "/", "destination": "/ludus", "permanent": false }
   ],
   "rewrites": [
-    { "source": "/dominations-v2", "destination": "/dominations2" }
+    { "source": "/dominations-v2", "destination": "/dominations2" },
+    { "source": "/dominations-village-v2", "destination": "/dominations-empire" }
   ]
 }

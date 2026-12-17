@@ -13,6 +13,7 @@ export default defineConfig({
         'dominations2.html',
         'dominations-auto.html',
         'dominations-village.html',
+        'dominations-empire.html',
       ],
     },
   },
