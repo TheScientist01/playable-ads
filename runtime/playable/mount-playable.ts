@@ -42,6 +42,8 @@ export type MountPlayableOptions<State, RenderInput> = {
    * reach of the page and paint it with this, so it should match the game's scenery edge.
    */
   backdrop?: string;
+  /** Extra CSS for the mute and replay buttons (`.mg-mute`, `.mg-replay`), to dress them in the game's own UI. */
+  controlsCss?: string;
 };
 
 const MAX_PIXEL_RATIO = 2;
@@ -90,7 +92,7 @@ export const mountPlayable = <State, RenderInput>(
 ) => {
   const { engine, stage, labels } = options;
   const style = document.createElement('style');
-  style.textContent = CSS;
+  style.textContent = CSS + (options.controlsCss ?? '');
   document.head.appendChild(style);
   if (options.backdrop) {
     document.documentElement.style.background = options.backdrop;
