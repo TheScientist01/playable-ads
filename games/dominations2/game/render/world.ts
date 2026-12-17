@@ -22,6 +22,8 @@ import {
   isOpen,
   LOOT_FLIGHT,
   lootIcon,
+  toScreen,
+  toWorld,
   towerGuard,
   type Battle,
   type Blast,
@@ -29,7 +31,6 @@ import {
   type Target,
   type Trap,
   type Unit,
-  type View,
   type WallSection,
 } from '../session';
 
@@ -71,11 +72,84 @@ const spriteTop = (name: string, scale = 1) => {
 };
 
 /** The meadow and woods, baked from the game's own tiles, with their edge colour beyond. */
-export const drawGround = (c: CanvasRenderingContext2D, image: HTMLImageElement | undefined, v: View) => {
+/**
+ * Ground-image px boxes that tile cleanly when mirrored: open meadow, clear of the base's plinths,
+ * and the dense woods in the top-left corner.
+ */
+const MEADOW_TILE = { x: 870, y: 600, w: 490, h: 420 };
+const WOODS_TILE = { x: 0, y: 0, w: 520, h: 520 };
+/** Above the ground the meadow runs on this far, in ground px, then fades into woods over `fade`. */
+const SKY = { height: 1000, meadow: 260, fade: 300 };
+/** Below the ground its own last rows, mirrored: the meadow's channel between the woods, plinth-free. */
+const MIRROR_ROWS = 440;
+
+/** A box of the image with its mirror images beside and below it: a tile without seams. */
+const mirrorTile = (image: HTMLImageElement, box: { x: number; y: number; w: number; h: number }) => {
+  const tile = document.createElement('canvas');
+  tile.width = box.w * 2;
+  tile.height = box.h * 2;
+  const t = tile.getContext('2d');
+  if (!t) return tile;
+  for (const [fx, fy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+    t.setTransform(fx, 0, 0, fy, fx > 0 ? 0 : box.w * 2, fy > 0 ? 0 : box.h * 2);
+    t.drawImage(image, box.x, box.y, box.w, box.h, 0, 0, box.w, box.h);
+  }
+  return tile;
+};
+
+const skies = new WeakMap<HTMLImageElement, HTMLCanvasElement>();
+
+/** What lies past the top of the ground, which only a portrait screen reaches: meadow, then woods. */
+const skyFor = (image: HTMLImageElement) => {
+  const cached = skies.get(image);
+  if (cached) return cached;
+  const sky = document.createElement('canvas');
+  sky.width = image.width;
+  sky.height = SKY.height;
+  const g = sky.getContext('2d');
+  const woods = document.createElement('canvas');
+  woods.width = sky.width;
+  woods.height = sky.height;
+  const w = woods.getContext('2d');
+  if (g && w) {
+    g.fillStyle = g.createPattern(mirrorTile(image, MEADOW_TILE), 'repeat') ?? GROUND_FILL;
+    g.fillRect(0, 0, sky.width, sky.height);
+    w.fillStyle = w.createPattern(mirrorTile(image, WOODS_TILE), 'repeat') ?? GROUND_FILL;
+    w.fillRect(0, 0, woods.width, woods.height);
+    const edge = SKY.height - SKY.meadow;
+    const fade = w.createLinearGradient(0, edge - SKY.fade, 0, edge);
+    fade.addColorStop(0, 'rgba(0, 0, 0, 1)');
+    fade.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    w.globalCompositeOperation = 'destination-in';
+    w.fillStyle = fade;
+    w.fillRect(0, 0, woods.width, woods.height);
+    g.drawImage(woods, 0, 0);
+  }
+  skies.set(image, sky);
+  return sky;
+};
+
+/** The baked battlefield, carried on past its edges for screens that reach beyond it. */
+export const drawGround = (c: CanvasRenderingContext2D, image: HTMLImageElement | undefined, s: Battle) => {
+  const top = toWorld(s, { x: s.view.left, y: s.view.top });
+  const bottom = toWorld(s, { x: s.view.right, y: s.view.bottom });
   c.fillStyle = GROUND_FILL;
-  c.fillRect(v.left, v.top, v.right - v.left, v.bottom - v.top);
+  c.fillRect(top.x, top.y, bottom.x - top.x, bottom.y - top.y);
   if (!image) return;
-  c.drawImage(image, GROUND_ORIGIN.x * PLATE_SCALE, GROUND_ORIGIN.y * PLATE_SCALE, image.width * PLATE_SCALE, image.height * PLATE_SCALE);
+  const k = PLATE_SCALE;
+  const x = GROUND_ORIGIN.x * k;
+  const y = GROUND_ORIGIN.y * k;
+  const w = image.width * k;
+  const h = image.height * k;
+  if (top.y < y) c.drawImage(skyFor(image), x, y - SKY.height * k, w, SKY.height * k);
+  c.drawImage(image, x, y, w, h);
+  if (bottom.y > y + h) {
+    c.save();
+    c.translate(x, y + h + image.height * k);
+    c.scale(k, -k);
+    c.drawImage(image, 0, image.height - MIRROR_ROWS, image.width, MIRROR_ROWS, 0, image.height - MIRROR_ROWS, image.width, MIRROR_ROWS);
+    c.restore();
+  }
 };
 
 /** The game's scorched ground for a footprint of `tiles` across: the 1, 2 or 3 tile patch, stretched to fit. */
@@ -631,8 +705,9 @@ export const drawLoot = (c: CanvasRenderingContext2D, s: Battle, art: BattleArt)
     const t = Math.min(1, l.age / LOOT_FLIGHT);
     const ease = t * t * (3 - 2 * t);
     const goal = lootIcon(s, l.kind);
-    const x = l.x + (goal.x - l.x) * ease;
-    const y = l.y + (goal.y - l.y) * ease - 70 * Math.sin(Math.PI * t);
+    const from = toScreen(s, l);
+    const x = from.x + (goal.x - from.x) * ease;
+    const y = from.y + (goal.y - from.y) * ease - 70 * Math.sin(Math.PI * t);
     const size = 22 - 6 * t;
     const image = l.kind === 'gold' ? art.icons.gold : art.icons.food;
     if (image) c.drawImage(image, x - size / 2, y - size / 2, size, size);

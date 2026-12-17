@@ -8,7 +8,7 @@ import ground from './assets/ground.webp';
 import logo from './assets/logo.webp';
 import roads from './assets/roads.webp';
 import sprites from './assets/sprites.webp';
-import { STAGE, STORE_LINKS } from './game/config';
+import { PORTRAIT, STAGE, STORE_LINKS } from './game/config';
 import { createRenderer } from './game/render/create-renderer';
 import { createVillage, handlePointer, isStoreTarget, startVillage, step, type Village } from './game/session';
 import { VILLAGE_SOUNDS } from './game/sounds';
@@ -88,7 +88,8 @@ const boot = async () => {
     renderInput,
     stage: STAGE,
     mutePosition: (safe) => ({ x: Math.max(safe.left, -240) + 30, y: Math.min(safe.bottom, STAGE.height + 60) - 30 }),
-    requireLandscape: true,
+    // Upright phones play too: the middle of the scene, the mute button in the bottom-left corner.
+    portrait: { stage: PORTRAIT.stage, mutePosition: (safe) => ({ x: safe.left + 30, y: safe.bottom - 30 }) },
     backdrop: '#3f6a1e',
     controlsCss: CONTROLS_CSS,
     soundSprite: VILLAGE_SOUNDS,
@@ -99,7 +100,6 @@ const boot = async () => {
       mute: text('controls.mute'),
       unmute: text('controls.unmute'),
       replay: text('controls.replay'),
-      rotate: text('controls.rotate'),
     },
   });
   loader.done();

@@ -14,5 +14,4 @@ export const TRANSLATIONS = {
   'controls.mute': { 'en-US': 'Mute sound' },
   'controls.unmute': { 'en-US': 'Unmute sound' },
   'controls.replay': { 'en-US': 'Play again' },
-  'controls.rotate': { 'en-US': 'Rotate your phone to play' },
 } as const;

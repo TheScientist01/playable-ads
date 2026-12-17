@@ -1,7 +1,7 @@
 import { drawFloaters, drawParticles } from '../../../../runtime/effects';
 import { safeBounds, viewportBounds } from '../../../../runtime/stage-fit';
 import { STAGE } from '../config';
-import { finished, type Village } from '../session';
+import { finished, lensZoom, type Village } from '../session';
 
 import { INK, SERIF, type RenderInput } from './art';
 import { drawCounters, drawHud } from './hud';
@@ -17,7 +17,7 @@ export const createRenderer = () => (c: CanvasRenderingContext2D, s: Village, in
   const sheet = art.sprites;
   c.save();
   c.translate(STAGE.width / 2, STAGE.height / 2);
-  c.scale(s.camera.zoom, s.camera.zoom);
+  c.scale(lensZoom(s), lensZoom(s));
   c.translate(-s.camera.x, -s.camera.y);
   drawGround(c, s, art);
   drawAgeRays(c, s, sheet);

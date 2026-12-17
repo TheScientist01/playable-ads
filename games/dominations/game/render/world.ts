@@ -6,7 +6,10 @@ import {
   firePoints,
   isOpen,
   LOOT_FLIGHT,
+  isPortrait,
   lootIcon,
+  toScreen,
+  toWorld,
   type Battle,
   type Blast,
   type Shot,
@@ -26,15 +29,139 @@ const RUBBLE_FADE = 0.12;
 /** Below the wall's shadow the painting's bottom band is only meadow and woods. */
 const BOTTOM_STRIP = 70;
 
+/** Painting px: a patch of the woods in its top-left corner, stamped over and over to grow a forest. */
+const WOODS_PATCH = { x: 0, y: 0, w: 235, h: 150 };
+/** The grown forest's tile, in painting px; stamps wrap round its edges so it repeats without seams. */
+const FOREST = { w: 960, h: 600, across: 118, down: 64, jitter: 26, floor: '#2f4a1d' };
+/** Portrait only: the woods over the painting's top edge fade out across this many stage px. */
+const CANOPY_FADE = 46;
+/** Portrait only: below the painting its last rows mirror on, then fade into the woods; painting px. */
+const SKIRT = { rows: 110, solid: 40, fade: 150 };
+
+const forests = new WeakMap<HTMLImageElement, { forest: HTMLCanvasElement; skirt: HTMLCanvasElement }>();
+
+/** A stable pseudo-random number in [0, 1) for a stamp's place and flip. */
+const noise = (n: number) => {
+  const v = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return v - Math.floor(v);
+};
+
+const canvas = (w: number, h: number) => {
+  const el = document.createElement('canvas');
+  el.width = w;
+  el.height = h;
+  return el;
+};
+
+/**
+ * The woods round a portrait screen's battlefield: the painting's own trees, stamped with soft edges
+ * at shuffled spots and flips, and the painting's bottom rows mirrored on into them.
+ */
+const forestFor = (image: HTMLImageElement) => {
+  const cached = forests.get(image);
+  if (cached) return cached;
+  const k = (image.width * PLATE_SCALE) / STAGE.width;
+  const patch = canvas(WOODS_PATCH.w, WOODS_PATCH.h);
+  const p = patch.getContext('2d');
+  if (p) {
+    p.drawImage(image, WOODS_PATCH.x * k, WOODS_PATCH.y * k, WOODS_PATCH.w * k, WOODS_PATCH.h * k, 0, 0, WOODS_PATCH.w, WOODS_PATCH.h);
+    p.globalCompositeOperation = 'destination-in';
+    p.translate(WOODS_PATCH.w / 2, WOODS_PATCH.h / 2);
+    p.scale(1, WOODS_PATCH.h / WOODS_PATCH.w);
+    const soft = p.createRadialGradient(0, 0, 0, 0, 0, WOODS_PATCH.w / 2);
+    soft.addColorStop(0.5, 'rgba(0, 0, 0, 1)');
+    soft.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    p.fillStyle = soft;
+    p.fillRect(-WOODS_PATCH.w / 2, -WOODS_PATCH.w / 2, WOODS_PATCH.w, WOODS_PATCH.w);
+  }
+  const forest = canvas(FOREST.w, FOREST.h);
+  const f = forest.getContext('2d');
+  if (f) {
+    f.fillStyle = FOREST.floor;
+    f.fillRect(0, 0, FOREST.w, FOREST.h);
+    let n = 0;
+    for (let row = 0; row * FOREST.down < FOREST.h; row++) {
+      for (let col = 0; col * FOREST.across < FOREST.w; col++) {
+        n++;
+        const x = col * FOREST.across + (row % 2) * FOREST.across * 0.5 + (noise(n) - 0.5) * 2 * FOREST.jitter;
+        const y = row * FOREST.down + (noise(n + 0.5) - 0.5) * 2 * FOREST.jitter;
+        const flip = noise(n + 0.25) < 0.5;
+        for (const dx of [-FOREST.w, 0, FOREST.w]) {
+          for (const dy of [-FOREST.h, 0, FOREST.h]) {
+            f.save();
+            f.translate(x + dx, y + dy);
+            if (flip) f.scale(-1, 1);
+            f.drawImage(patch, -WOODS_PATCH.w / 2, -WOODS_PATCH.h / 2);
+            f.restore();
+          }
+        }
+      }
+    }
+  }
+  const rows = SKIRT.rows * k;
+  const skirt = canvas(image.width, Math.ceil((SKIRT.solid + SKIRT.fade) * k));
+  const g = skirt.getContext('2d');
+  if (g) {
+    for (let band = 0; band * rows < skirt.height; band++) {
+      g.save();
+      g.translate(0, band * rows + (band % 2 === 0 ? rows : 0));
+      g.scale(1, band % 2 === 0 ? -1 : 1);
+      g.drawImage(image, 0, image.height - rows, image.width, rows, 0, 0, image.width, rows);
+      g.restore();
+    }
+    g.globalCompositeOperation = 'destination-in';
+    const fade = g.createLinearGradient(0, SKIRT.solid * k, 0, skirt.height);
+    fade.addColorStop(0, 'rgba(0, 0, 0, 1)');
+    fade.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    g.fillStyle = fade;
+    g.fillRect(0, 0, skirt.width, skirt.height);
+  }
+  const made = { forest, skirt };
+  forests.set(image, made);
+  return made;
+};
+
+/** Portrait: the painting framed in woods, its base running up under the HUD and its meadow down into the trees. */
+const drawFramed = (c: CanvasRenderingContext2D, image: HTMLImageElement, v: View) => {
+  const { width: w, height: h } = STAGE;
+  const { forest, skirt } = forestFor(image);
+  const woods = c.createPattern(forest, 'repeat');
+  if (woods) {
+    woods.setTransform(new DOMMatrix([PLATE_SCALE, 0, 0, PLATE_SCALE, 0, 0]));
+    c.fillStyle = woods;
+    c.fillRect(v.left, v.top, v.right - v.left, v.bottom - v.top);
+  }
+  c.drawImage(image, 0, 0, w, h);
+  // A pixel's overlap: the mirrored rows start with the painting's last, and no woods show at the seam.
+  c.drawImage(skirt, 0, h - 1, w, (skirt.height / image.height) * h);
+  if (woods) {
+    c.save();
+    c.fillStyle = woods;
+    for (let y = 0; y < CANOPY_FADE; y += 2) {
+      c.globalAlpha = 1 - y / CANOPY_FADE;
+      c.fillRect(v.left, y, v.right - v.left, 2);
+    }
+    c.restore();
+  }
+};
+
 /**
  * The painting fills the stage. Mirrored copies cover the screen past its sides and top; below,
- * its bottom band repeats back and forth so the base is never reflected under the meadow.
+ * its bottom band repeats back and forth so the base is never reflected under the meadow. A
+ * portrait screen, which reaches far past its top and bottom, sees it framed in woods instead.
  */
-export const drawBattlefield = (c: CanvasRenderingContext2D, image: HTMLImageElement | undefined, v: View) => {
+export const drawBattlefield = (c: CanvasRenderingContext2D, image: HTMLImageElement | undefined, s: Battle) => {
   const { width: w, height: h } = STAGE;
+  const a = toWorld(s, { x: s.view.left, y: s.view.top });
+  const b = toWorld(s, { x: s.view.right, y: s.view.bottom });
+  const v: View = { left: a.x, top: a.y, right: b.x, bottom: b.y };
   if (!image) {
     c.fillStyle = '#5d7a2f';
     c.fillRect(v.left, v.top, v.right - v.left, v.bottom - v.top);
+    return;
+  }
+  if (isPortrait(s)) {
+    drawFramed(c, image, v);
     return;
   }
   const pad = 16;
@@ -630,8 +757,9 @@ export const drawLoot = (c: CanvasRenderingContext2D, s: Battle, art: BattleArt)
     const t = Math.min(1, l.age / LOOT_FLIGHT);
     const ease = t * t * (3 - 2 * t);
     const goal = lootIcon(s, l.kind);
-    const x = l.x + (goal.x - l.x) * ease;
-    const y = l.y + (goal.y - l.y) * ease - 70 * Math.sin(Math.PI * t);
+    const from = toScreen(s, l);
+    const x = from.x + (goal.x - from.x) * ease;
+    const y = from.y + (goal.y - from.y) * ease - 70 * Math.sin(Math.PI * t);
     const size = 22 - 6 * t;
     const image = l.kind === 'gold' ? art.icons.gold : art.icons.food;
     if (image) c.drawImage(image, x - size / 2, y - size / 2, size, size);

@@ -10,9 +10,13 @@ import {
   endButton,
   hasTroops,
   hintPoint,
+  hudMiddle,
   hudRight,
+  hudTop,
+  isPortrait,
   lootIcon,
   showHint,
+  toScreen,
   traySlot,
   trayTop,
   type Banner,
@@ -63,9 +67,9 @@ const drawResources = (c: CanvasRenderingContext2D, s: Battle, { art }: RenderIn
     const at = lootIcon(s, kind);
     const shown = kind === 'gold' ? s.shownGold : s.shownFood;
     icon(c, art.icons[kind], at.x, at.y, 29);
-    text(c, formatNumber(shown), at.x + 18, 12, { size: 17 });
+    text(c, formatNumber(shown), at.x + 18, at.y - 6, { size: 17 });
     const [top, bottom] = kind === 'gold' ? ['#fff07a', '#d9a514'] : ['#ffbd73', '#d8641c'];
-    meter(c, at.x + 18, 23, 80, shown / LOOT_CAPACITY[kind], top, bottom);
+    meter(c, at.x + 18, at.y + 5, 80, shown / LOOT_CAPACITY[kind], top, bottom);
   }
 };
 
@@ -133,6 +137,8 @@ const drawShield = (c: CanvasRenderingContext2D, x: number, y: number) => {
 /** Top right, as in the game: the defender's name and level, nation and alliance, then the loot and medals at stake. */
 const drawEnemy = (c: CanvasRenderingContext2D, s: Battle, { art, copy }: RenderInput) => {
   const right = hudRight(s);
+  c.save();
+  c.translate(0, hudTop(s));
   const nameRight = right - 34;
   drawLevelStar(c, right - 15, 21);
   text(c, ENEMY.name, nameRight, 16, { size: 18, align: 'right' });
@@ -158,6 +164,7 @@ const drawEnemy = (c: CanvasRenderingContext2D, s: Battle, { art, copy }: Render
   text(c, copy.defeatLoss, right, 169, { size: 12.5, italic: true, align: 'right', fill: LABEL_GOLD });
   text(c, `-${MEDALS.defeat}`, right - 26, 190, { size: 17, align: 'right', fill: '#ff5038' });
   drawIcon(c, art.victoryIcons, VICTORY_ICON.medal, right - 11, 190, 24);
+  c.restore();
 };
 
 const STARS_ROW = { y: 19, gap: 34, size: 29 };
@@ -168,27 +175,29 @@ const earnedOrder = (s: Battle) =>
     .filter((index) => s.badges[index] !== null)
     .sort((a, b) => (s.badges[a] ?? 0) - (s.badges[b] ?? 0) || BANNER_ORDER.indexOf(a) - BANNER_ORDER.indexOf(b));
 
-const slotPoint = (slot: number): Point => ({ x: STAGE.width / 2 + (slot - 2) * STARS_ROW.gap, y: STARS_ROW.y });
+const slotPoint = (s: Battle, slot: number): Point => ({ x: hudMiddle(s) + (slot - 2) * STARS_ROW.gap, y: hudTop(s) + STARS_ROW.y });
 
 const LANDING_FLASH = 0.35;
 
 /** Top centre, as in the game: the row of five stars, "Destruction:" and the share destroyed. */
 const drawDestruction = (c: CanvasRenderingContext2D, s: Battle, { art, copy }: RenderInput) => {
   for (let slot = 0; slot < 5; slot++) {
-    const p = slotPoint(slot);
+    const p = slotPoint(s, slot);
     drawIcon(c, art.victoryIcons, VICTORY_ICON.empty, p.x, p.y, STARS_ROW.size);
   }
   earnedOrder(s).forEach((badge, slot) => {
     const landed = badgeLanding(s, badge);
     if (landed === null || s.time < landed) return;
     const age = s.time - landed;
-    const p = slotPoint(slot);
+    const p = slotPoint(s, slot);
     const flash = clamp01(1 - age / LANDING_FLASH);
     if (flash > 0) glow(c, p.x, p.y, STARS_ROW.size * (0.8 + flash), flash);
     drawIcon(c, art.victoryIcons, BADGE_ICON[badge], p.x, p.y, STARS_ROW.size * (1.05 + 0.5 * flash));
   });
-  text(c, copy.destruction, STAGE.width / 2, 41, { size: 12.5, italic: true, align: 'center', fill: LABEL_GOLD });
-  text(c, `${destruction(s)}%`, STAGE.width / 2, 60, { size: 20, align: 'center' });
+  const x = hudMiddle(s);
+  const top = hudTop(s);
+  text(c, copy.destruction, x, top + 41, { size: 12.5, italic: true, align: 'center', fill: LABEL_GOLD });
+  text(c, `${destruction(s)}%`, x, top + 60, { size: 20, align: 'center' });
 };
 
 const CARD_RADIUS = 5;
@@ -253,19 +262,21 @@ const drawTray = (c: CanvasRenderingContext2D, s: Battle, { art }: RenderInput) 
   for (const kind of UNIT_KINDS) drawCard(c, s, kind, art.cards[kind]);
 };
 
-const SHADE_DEPTH = 140;
+/** How far down the top shade reaches: in portrait, past the defender's column. */
+const SHADE_DEPTH = { landscape: 140, portrait: 230 };
 
 const drawTopShade = (c: CanvasRenderingContext2D, s: Battle) => {
-  const gradient = c.createLinearGradient(0, s.view.top, 0, SHADE_DEPTH);
+  const depth = hudTop(s) + (isPortrait(s) ? SHADE_DEPTH.portrait : SHADE_DEPTH.landscape);
+  const gradient = c.createLinearGradient(0, s.view.top, 0, depth);
   gradient.addColorStop(0, 'rgba(10, 8, 6, 0.4)');
   gradient.addColorStop(1, 'rgba(10, 8, 6, 0)');
   c.fillStyle = gradient;
-  c.fillRect(s.view.left, s.view.top, s.view.right - s.view.left, SHADE_DEPTH - s.view.top);
+  c.fillRect(s.view.left, s.view.top, s.view.right - s.view.left, depth - s.view.top);
 };
 
 const drawBottomShade = (c: CanvasRenderingContext2D, s: Battle) => {
   const top = trayTop(s) - 10;
-  const bottom = Math.min(s.view.bottom, STAGE.height + 120);
+  const bottom = isPortrait(s) ? s.view.bottom : Math.min(s.view.bottom, STAGE.height + 120);
   const gradient = c.createLinearGradient(0, top, 0, bottom);
   gradient.addColorStop(0, 'rgba(10, 8, 6, 0)');
   gradient.addColorStop(1, 'rgba(10, 8, 6, 0.55)');
@@ -289,9 +300,9 @@ const drawInstruction = (c: CanvasRenderingContext2D, value: string, x: number, 
 const drawHint = (c: CanvasRenderingContext2D, s: Battle, { copy }: RenderInput) => {
   if (s.phase !== 'playing' || !hasTroops(s)) return;
   const nudge = showHint(s) && s.deploys > 0;
-  drawInstruction(c, nudge ? copy.hintMore : copy.hintDeploy, STAGE.width / 2, trayTop(s) + 99);
+  drawInstruction(c, nudge ? copy.hintMore : copy.hintDeploy, hudMiddle(s), trayTop(s) + 99);
   if (!showHint(s) || s.banners.some((b) => s.time >= b.at && s.time < b.at + bannerHold(b))) return;
-  drawTapHint(c, hintPoint(s), s.time);
+  drawTapHint(c, toScreen(s, hintPoint(s)), s.time);
 };
 
 export const drawHud = (c: CanvasRenderingContext2D, s: Battle, input: RenderInput) => {
@@ -345,7 +356,9 @@ const BAND = { height: 28, line: 21, size: 18, fade: 0.12, out: 0.2 };
 const MEDAL = { size: 74, gap: 68, pop: 0.45, glitter: 18, glitterSeconds: 1.5 };
 const BADGE_LABEL = ['starCenter', 'starQuick', 'star50', 'star75', 'star100'] as const;
 
-const bandY = (s: Battle) => Math.min(STAGE.height * 0.66, trayTop(s) - 22);
+/** Over the lower meadow; portrait has room for it below the base, clear of the fighting. */
+const bandY = (s: Battle) =>
+  isPortrait(s) ? Math.min(toScreen(s, { x: 0, y: 600 }).y, trayTop(s) - 22) : Math.min(STAGE.height * 0.66, trayTop(s) - 22);
 
 /** The game's banner: a dark strip across the screen for the last line, the lines above it over a softer shade. */
 const drawBand = (c: CanvasRenderingContext2D, s: Battle, lines: string[]) => {
@@ -364,7 +377,7 @@ const drawBand = (c: CanvasRenderingContext2D, s: Battle, lines: string[]) => {
   c.fillRect(left, top, right - left, BAND.height);
   lines.forEach((line, i) => {
     const lineY = y - (lines.length - 1 - i) * BAND.line - (i < lines.length - 1 ? 4 : 0);
-    text(c, line, STAGE.width / 2, lineY, { size: BAND.size, fill: '#ffffff', stroke: 0.12, align: 'center', maxWidth: 640 });
+    text(c, line, hudMiddle(s), lineY, { size: BAND.size, fill: '#ffffff', stroke: 0.12, align: 'center', maxWidth: isPortrait(s) ? 560 : 640 });
   });
 };
 
@@ -384,19 +397,20 @@ const drawMedals = (c: CanvasRenderingContext2D, s: Battle, banner: Extract<Bann
   const ceiling = bandY(s) - BAND.height / 2 - (lines - 1) * BAND.line - MEDAL.size / 2 - 8;
   banner.badges.forEach((badge, i) => {
     const spread = (i - (banner.badges.length - 1) / 2) * MEDAL.gap;
-    const home = { x: STAGE.width / 2 + spread, y: Math.max(s.safe.top + 60, ceiling) };
+    const home = { x: hudMiddle(s) + spread, y: Math.max(s.safe.top + 60, ceiling) };
+    const from = toScreen(s, banner.from);
     let { x, y } = home;
     let size = MEDAL.size;
     if (age < MEDAL.pop) {
       const t = age / MEDAL.pop;
-      x = lerp(banner.from.x, home.x, 1 - Math.pow(1 - t, 3));
-      y = lerp(banner.from.y, home.y, 1 - Math.pow(1 - t, 3));
+      x = lerp(from.x, home.x, 1 - Math.pow(1 - t, 3));
+      y = lerp(from.y, home.y, 1 - Math.pow(1 - t, 3));
       size *= Math.max(0, easeOutBack(t));
     } else if (age < BANNER.stars) {
       y += Math.sin((age - MEDAL.pop) * 3.2 + i) * 2;
     } else {
       const t = (age - BANNER.stars) / BANNER.flight;
-      const slot = slotPoint(Math.max(0, order.indexOf(badge)));
+      const slot = slotPoint(s, Math.max(0, order.indexOf(badge)));
       x = lerp(home.x, slot.x, t * t);
       y = lerp(home.y, slot.y, t * t) - Math.sin(Math.PI * t) * 36;
       size = lerp(MEDAL.size, STARS_ROW.size, t * t);

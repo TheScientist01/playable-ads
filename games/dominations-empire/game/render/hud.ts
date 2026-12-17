@@ -6,10 +6,13 @@ import {
   ageButton,
   ageProgress,
   aliveRaiders,
+  bandY,
   COIN_FLIGHT,
   counterIcon,
   hintPoint,
   hudBottom,
+  hudTop,
+  isPortrait,
   nextPlot,
   panelRect,
   plotsOpen,
@@ -70,7 +73,9 @@ const drawAgeBar = (c: CanvasRenderingContext2D, s: Village, input: RenderInput)
   if (s.age >= 2) return;
   const { art, copy } = input;
   const middle = screenMiddle(s);
-  const { width, height, y } = AGE_BAR;
+  const { width, height } = AGE_BAR;
+  // On an upright phone it takes a second row, under the counters.
+  const y = isPortrait(s) ? hudTop(s) + 62 : AGE_BAR.y;
   const x = middle - width / 2;
   const share = ageProgress(s);
   const full = share >= 1;
@@ -114,7 +119,9 @@ const drawCornerLogo = (c: CanvasRenderingContext2D, s: Village, logo: HTMLImage
   if (!logo) return;
   const size = 96;
   const right = Math.min(s.safe.right, STAGE.width + 240) - 8;
-  c.drawImage(logo, right - size, hudBottom(s) - 4 - size * 0.82, size, size);
+  // Bottom right; on an upright phone the prompt needs the bottom, so top right.
+  const top = isPortrait(s) ? hudTop(s) - 6 : hudBottom(s) - 4 - size * 0.82;
+  c.drawImage(logo, right - size, top, size, size);
 };
 
 /** The opening line over the camp, until the first tap. */
@@ -124,12 +131,12 @@ const drawHeadline = (c: CanvasRenderingContext2D, s: Village, input: RenderInpu
   const appear = easeOutBack(clamp01((s.time - 0.25) / 0.45));
   if (appear <= 0) return;
   const middle = screenMiddle(s);
-  const y = 92;
+  const y = bandY(s, 92);
   c.save();
   c.globalAlpha = 1 - leaving;
   c.translate(middle, y);
   c.scale(appear, appear);
-  text(c, input.copy.headline, 0, 0, { size: 38, align: 'center', fill: goldFill(c, -20, 20), stroke: 0.12, shadow: true, maxWidth: 640 });
+  text(c, input.copy.headline, 0, 0, { size: 38, align: 'center', fill: goldFill(c, -20, 20), stroke: 0.12, shadow: true, maxWidth: isPortrait(s) ? 560 : 640 });
   c.restore();
 };
 
@@ -204,7 +211,7 @@ const drawAgeUp = (c: CanvasRenderingContext2D, s: Village, input: RenderInput) 
   const ribbonIn = easeOutBack(clamp01(t / 0.4));
   if (ribbonIn > 0) {
     c.save();
-    c.translate(middle, 92);
+    c.translate(middle, bandY(s, 92));
     c.scale(ribbonIn, ribbonIn);
     drawAgeRibbon(c, art, copy.ages[next], 0, 0, 440);
     c.restore();
@@ -233,7 +240,7 @@ const drawAgeBanner = (c: CanvasRenderingContext2D, s: Village, input: RenderInp
   const leave = clamp01((t - 2) / 0.6);
   c.save();
   c.globalAlpha = 1 - leave;
-  drawAgeRibbon(c, input.art, input.copy.ages[s.age], screenMiddle(s), 92 - leave * 30, 440);
+  drawAgeRibbon(c, input.art, input.copy.ages[s.age], screenMiddle(s), bandY(s, 92) - leave * 30, 440);
   c.restore();
 };
 
@@ -259,7 +266,7 @@ const drawRaidAlarm = (c: CanvasRenderingContext2D, s: Village, input: RenderInp
     const shake = Math.sin(t * 46) * 5 * (1 - clamp01(t / 0.7));
     c.save();
     c.globalAlpha = 1 - clamp01((t - 1.8) / 0.4);
-    c.translate(middle + shake, 150);
+    c.translate(middle + shake, bandY(s, 150));
     c.scale(appear, appear);
     // The war cry on the game's red war banner (the marketing team's alliancebanner), in gold.
     piece(c, input.art.sprites, 'war_banner', 0, 4, 540);
@@ -271,9 +278,9 @@ const drawRaidAlarm = (c: CanvasRenderingContext2D, s: Village, input: RenderInp
     const appear = easeOutBack(clamp01(since / 0.35));
     c.save();
     c.globalAlpha = 1 - clamp01((since - RAID_SETTLE + 0.25) / 0.25);
-    c.translate(middle, 150);
+    c.translate(middle, bandY(s, 150));
     c.scale(appear, appear);
-    text(c, input.copy.saved, 0, 0, { size: 46, align: 'center', fill: goldFill(c, -22, 22), stroke: 0.12, shadow: true, maxWidth: 640 });
+    text(c, input.copy.saved, 0, 0, { size: 46, align: 'center', fill: goldFill(c, -22, 22), stroke: 0.12, shadow: true, maxWidth: isPortrait(s) ? 560 : 640 });
     c.restore();
   }
 };

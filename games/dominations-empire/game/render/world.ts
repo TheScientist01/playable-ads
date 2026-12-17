@@ -27,9 +27,36 @@ const POP = 0.35;
 const GUARD_SCALE = 1.4;
 const GRAVE_SCALE = 0.7;
 
+/** Image px of the baked ground's woods corner the endless woods are made from: as large as stays clear of the meadow. */
+const WOODS_TILE = 380;
+const woodsTiles = new WeakMap<HTMLImageElement, HTMLCanvasElement>();
+/**
+ * Endless woods past the baked ground, which an upright phone shows far more of: a corner of the
+ * ground's own woods, mirrored into a 2 x 2 tile so it repeats without seams.
+ */
+const woodsPattern = (c: CanvasRenderingContext2D, ground: HTMLImageElement) => {
+  let tile = woodsTiles.get(ground);
+  if (!tile) {
+    tile = document.createElement('canvas');
+    tile.width = tile.height = WOODS_TILE * 2;
+    const t = tile.getContext('2d');
+    if (!t) return null;
+    for (const [fx, fy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+      t.setTransform(fx, 0, 0, fy, fx < 0 ? WOODS_TILE * 2 : 0, fy < 0 ? WOODS_TILE * 2 : 0);
+      t.drawImage(ground, 0, 0, WOODS_TILE, WOODS_TILE, 0, 0, WOODS_TILE, WOODS_TILE);
+    }
+    woodsTiles.set(ground, tile);
+  }
+  const pattern = c.createPattern(tile, 'repeat');
+  // The tile is in the ground image's px; scale it to world px like the ground itself.
+  const k = 1 / GROUND.res;
+  pattern?.setTransform(new DOMMatrix([k, 0, 0, k, GROUND.x, GROUND.y]));
+  return pattern;
+};
+
 export const drawGround = (c: CanvasRenderingContext2D, s: Village, art: VillageArt) => {
-  c.fillStyle = GROUND_FILL;
-  c.fillRect(GROUND.x - 2000, GROUND.y - 2000, GROUND.width + 4000, GROUND.height + 4000);
+  c.fillStyle = (art.ground && woodsPattern(c, art.ground)) || GROUND_FILL;
+  c.fillRect(GROUND.x - 3000, GROUND.y - 3000, GROUND.width + 6000, GROUND.height + 6000);
   if (art.ground) c.drawImage(art.ground, GROUND.x, GROUND.y, GROUND.width, GROUND.height);
   if (art.roads && s.roadsAt !== null && s.time >= s.roadsAt) {
     c.globalAlpha = clamp01((s.time - s.roadsAt) / 0.6);

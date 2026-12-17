@@ -2,8 +2,14 @@ import { BASE_OUTLINE, FOREST_OUTLINES, TARGET_LAYOUT, WALL_CORNERS } from './ba
 
 import type { Point } from '../../../runtime/types';
 
-/** Landscape, like the game itself; portrait phones get a rotate card. */
+/** Landscape, like the game itself. */
 export const STAGE = { width: 960, height: 540 };
+/**
+ * Portrait phones see a 600-wide window over the meadow and the base, with the battlefield drawn
+ * smaller inside it about `pivot`, so the field from x 262 to 944 fits across and sits between the
+ * HUD along the top and the tray along the bottom.
+ */
+export const PORTRAIT = { stage: { width: 600, height: 540, x: 303 }, zoom: 0.88, pivot: { x: 603, y: 667 } };
 /** The battlefield is laid out on a 1280×720 plate; the stage shows it at this scale. */
 export const PLATE_SCALE = 0.75;
 export const ROUND_SECONDS = 90;

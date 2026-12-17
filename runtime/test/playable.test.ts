@@ -101,4 +101,13 @@ describe('stage fit', () => {
     expect(fit.top).toBeCloseTo(0);
     expect(toStagePoint(437, 381, fit).y).toBeCloseTo(960);
   });
+
+  it('places a portrait window at its origin inside landscape coordinates', () => {
+    // The middle 600 px of a 960 x 540 scene, on a phone held upright.
+    const window = { width: 600, height: 540, x: 180 };
+    const fit = fitStage({ width: 390, height: 844 }, window, none);
+    expect(toStagePoint(0, 422, fit).x).toBeCloseTo(180);
+    expect(toStagePoint(390, 422, fit).x).toBeCloseTo(780);
+    expect(toStagePoint(195, 422, fit).y).toBeCloseTo(270);
+  });
 });

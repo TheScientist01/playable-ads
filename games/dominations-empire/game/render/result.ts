@@ -1,12 +1,13 @@
 import { drawTapHint } from '../../../../runtime/tutorial-hand';
 import { RESULT_REVEAL, REWARD_CROWNS, STAGE, STAR_DROP, VICTORY_STARS } from '../config';
-import { type Village } from '../session';
+import { isPortrait, type Village } from '../session';
 import { AGES, FRAMES, MEDAL_SLOTS } from '../village-art';
 
 import { clamp01, drawArrow, drawGameButton, easeOutBack, formatNumber, ftueHand, icon, piece, SERIF, SERIF_ITALIC, text, wrap, type RenderInput } from './art';
 
-const COLUMN = { x: 712, title: 64, ages: 156, names: 214, loot: 266, login: 322, note: 358 };
-export const CTA = { x: 600, y: 444, w: 230, h: 44 };
+type Column = { x: number; title: number; ages: number; names: number; loot: number; login: number; note: number };
+type Sign = { x: number; medalY: number; ribbonY: number; medal: number; ribbon: number };
+type Box = { x: number; y: number; w: number; h: number };
 /** The rewards row: each icon's height, the space between icon and number, and between rewards. */
 const LOOT = { icon: 38, size: 28, pad: 8, gap: 30 };
 /** The three Town Centers of the journey across the column, and how wide each is drawn. */
@@ -24,13 +25,37 @@ const goldFill = (c: CanvasRenderingContext2D, top: number, bottom: number) => {
   return g;
 };
 
-/** Where the victory sign stands: the medal's middle, the ribbon under it, and their sizes (stage px). */
-const SIGN = { x: 244, medalY: 184, ribbonY: 292, medal: 1.12, ribbon: 480 };
+/**
+ * Where everything stands (stage px). Landscape: the victory sign on the left, the journey, the
+ * loot and the pitch in a column on the right. On an upright phone: one column down the middle,
+ * centred in the screen's height.
+ */
+const layout = (s: Village): { SIGN: Sign; COLUMN: Column; CTA: Box; LOGO: { left: number; bottom: number; size: number } } => {
+  if (!isPortrait(s)) {
+    return {
+      SIGN: { x: 244, medalY: 184, ribbonY: 292, medal: 1.12, ribbon: 480 },
+      COLUMN: { x: 712, title: 64, ages: 156, names: 214, loot: 266, login: 322, note: 358 },
+      CTA: { x: 600, y: 444, w: 230, h: 44 },
+      LOGO: { left: Math.max(s.safe.left, -240) + 58, bottom: Math.min(s.safe.bottom, STAGE.height + 60), size: 170 },
+    };
+  }
+  const x = (s.view.left + s.view.right) / 2;
+  const top = Math.max(s.safe.top + 8, s.safe.top + (s.safe.bottom - s.safe.top - PORTRAIT_HEIGHT) / 2);
+  return {
+    SIGN: { x, medalY: top + 100, ribbonY: top + 200, medal: 1, ribbon: 480 },
+    COLUMN: { x, title: top + 320, ages: top + 412, names: top + 470, loot: top + 522, login: top + 580, note: top + 616 },
+    CTA: { x: x - 115, y: top + 676, w: 230, h: 44 },
+    // Top right, as while playing: the mute button has the bottom-left corner.
+    LOGO: { left: Math.min(s.safe.right, STAGE.width + 240) - 104, bottom: s.safe.top + 90, size: 96 },
+  };
+};
+/** How tall the upright end card stands, from the medal's top to the button's bottom. */
+const PORTRAIT_HEIGHT = 724;
 /** The ribbon's front band, from the ribbon's middle: the text sits on its middle, clear of the curls. */
 const BAND = { y: 36, width: 176 };
 
 /** The game's god rays, turning slowly behind the medal. */
-const drawRays = (c: CanvasRenderingContext2D, sheet: HTMLImageElement | undefined, time: number, strength: number) => {
+const drawRays = (c: CanvasRenderingContext2D, SIGN: Sign, sheet: HTMLImageElement | undefined, time: number, strength: number) => {
   c.save();
   c.globalCompositeOperation = 'lighter';
   for (const [turn, size, alpha] of [[0.2, 600, 1], [-0.13, 500, 0.85], [0.07, 420, 0.7]] as const) {
@@ -45,7 +70,7 @@ const drawRays = (c: CanvasRenderingContext2D, sheet: HTMLImageElement | undefin
 };
 
 /** Sparkles twinkling round the medal once its stars are in. */
-const drawSparkles = (c: CanvasRenderingContext2D, sheet: HTMLImageElement | undefined, time: number, strength: number) => {
+const drawSparkles = (c: CanvasRenderingContext2D, SIGN: Sign, sheet: HTMLImageElement | undefined, time: number, strength: number) => {
   c.save();
   c.globalCompositeOperation = 'lighter';
   for (let i = 0; i < 7; i++) {
@@ -59,7 +84,7 @@ const drawSparkles = (c: CanvasRenderingContext2D, sheet: HTMLImageElement | und
 };
 
 /** Each star drops into its slot in the medal, from large to its place, and flares as it lands. */
-const drawStars = (c: CanvasRenderingContext2D, sheet: HTMLImageElement | undefined, t: number) => {
+const drawStars = (c: CanvasRenderingContext2D, SIGN: Sign, sheet: HTMLImageElement | undefined, t: number) => {
   // The side stars first, so the middle one lies over them.
   MEDAL_SLOTS.forEach((slot, i) => {
     const since = t - VICTORY_STARS[i];
@@ -86,7 +111,7 @@ const drawStars = (c: CanvasRenderingContext2D, sheet: HTMLImageElement | undefi
 };
 
 /** The journey across the column: camp, Stone Age, Medieval, each Town Center popping in after the last. */
-const drawJourney = (c: CanvasRenderingContext2D, s: Village, input: RenderInput, t: number) => {
+const drawJourney = (c: CanvasRenderingContext2D, COLUMN: Column, input: RenderInput, t: number) => {
   const { art, copy } = input;
   JOURNEY.forEach((step, i) => {
     const since = t - 0.45 - i * 0.28;
@@ -119,7 +144,7 @@ const drawJourney = (c: CanvasRenderingContext2D, s: Village, input: RenderInput
 };
 
 /** Gold, food and crowns in one row centred under the journey, laid out on their final numbers so nothing shifts as they count up. */
-const drawLoot = (c: CanvasRenderingContext2D, s: Village, input: RenderInput, t: number, count: number) => {
+const drawLoot = (c: CanvasRenderingContext2D, COLUMN: Column, s: Village, input: RenderInput, t: number, count: number) => {
   const sheet = input.art.sprites;
   const rewards = [
     { icon: 'coin_icon', total: s.gold },
@@ -146,6 +171,7 @@ export const drawResult = (c: CanvasRenderingContext2D, s: Village, input: Rende
   const t = s.endTime - RESULT_REVEAL;
   if (t < 0) return;
   const { art, copy } = input;
+  const { SIGN, COLUMN, CTA, LOGO } = layout(s);
   const v = s.view;
   const fade = clamp01(t / 0.35);
   c.save();
@@ -153,7 +179,7 @@ export const drawResult = (c: CanvasRenderingContext2D, s: Village, input: Rende
   c.fillRect(v.left, v.top, v.right - v.left, v.bottom - v.top);
 
   const sheet = art.sprites;
-  drawRays(c, sheet, s.time, fade * (0.55 + 0.45 * clamp01((t - VICTORY_STARS[2] - STAR_DROP) / 0.4)));
+  drawRays(c, SIGN, sheet, s.time, fade * (0.55 + 0.45 * clamp01((t - VICTORY_STARS[2] - STAR_DROP) / 0.4)));
   const ribbonIn = easeOutBack(clamp01((t - 0.12) / 0.4));
   if (ribbonIn > 0) {
     c.save();
@@ -172,8 +198,8 @@ export const drawResult = (c: CanvasRenderingContext2D, s: Village, input: Rende
   const medal = FRAMES.medal;
   if (medal) piece(c, sheet, 'medal', SIGN.x, SIGN.medalY, medal[2] * SIGN.medal);
   c.restore();
-  drawStars(c, sheet, t);
-  drawSparkles(c, sheet, s.time, clamp01((t - VICTORY_STARS[2] - STAR_DROP) / 0.3));
+  drawStars(c, SIGN, sheet, t);
+  drawSparkles(c, SIGN, sheet, s.time, clamp01((t - VICTORY_STARS[2] - STAR_DROP) / 0.3));
 
   c.globalAlpha = clamp01((t - 0.3) / 0.3);
   text(c, copy.journey, COLUMN.x, COLUMN.title, { size: 36, italic: true, align: 'center', fill: goldFill(c, COLUMN.title - 18, COLUMN.title + 18), stroke: 0.1, maxWidth: 420 });
@@ -184,9 +210,9 @@ export const drawResult = (c: CanvasRenderingContext2D, s: Village, input: Rende
   c.fillStyle = rule;
   c.fillRect(COLUMN.x - 150, COLUMN.title + 24, 300, 2);
   c.globalAlpha = 1;
-  drawJourney(c, s, input, t);
+  drawJourney(c, COLUMN, input, t);
   const count = clamp01((t - 1.2) / 0.9);
-  drawLoot(c, s, input, t, count);
+  drawLoot(c, COLUMN, s, input, t, count);
 
   c.globalAlpha = clamp01((t - 1.4) / 0.3);
   text(c, copy.loginToSave, COLUMN.x, COLUMN.login, { size: 32, italic: true, align: 'center', fill: goldFill(c, COLUMN.login - 16, COLUMN.login + 16), stroke: 0.1 });
@@ -196,11 +222,8 @@ export const drawResult = (c: CanvasRenderingContext2D, s: Village, input: Rende
   });
 
   if (art.logo) {
-    const size = 170;
-    const left = Math.max(s.safe.left, -240) + 58;
-    const bottom = Math.min(s.safe.bottom, STAGE.height + 60);
     c.globalAlpha = fade;
-    c.drawImage(art.logo, left, bottom - size * 0.86, size, size);
+    c.drawImage(art.logo, LOGO.left, LOGO.bottom - LOGO.size * 0.86, LOGO.size, LOGO.size);
   }
 
   const ctaIn = clamp01((t - 1.5) / 0.3);

@@ -10,6 +10,7 @@ import {
   MEDIEVAL,
   OPENING_SECONDS,
   PEON,
+  PORTRAIT,
   RAID_BANDS,
   RAID_SETTLE,
   RAID_TOWERS,
@@ -358,27 +359,38 @@ const stepCamera = (s: Village) => {
   s.camera = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, zoom };
 };
 
+/** A phone held upright: the view is taller than it is wide. */
+export const isPortrait = (s: Village) => s.view.bottom - s.view.top > s.view.right - s.view.left;
+/** The camera's zoom on screen: pulled back on an upright phone so the town fits across it. */
+export const lensZoom = (s: Village) => s.camera.zoom * (isPortrait(s) ? PORTRAIT.zoom : 1);
+
 /** World px to stage px through the camera, which looks at the middle of the stage. */
 export const toScreen = (s: Village, p: Point): Point => ({
-  x: STAGE.width / 2 + (p.x - s.camera.x) * s.camera.zoom,
-  y: STAGE.height / 2 + (p.y - s.camera.y) * s.camera.zoom,
+  x: STAGE.width / 2 + (p.x - s.camera.x) * lensZoom(s),
+  y: STAGE.height / 2 + (p.y - s.camera.y) * lensZoom(s),
 });
 
 export const toWorld = (s: Village, p: Point): Point => ({
-  x: s.camera.x + (p.x - STAGE.width / 2) / s.camera.zoom,
-  y: s.camera.y + (p.y - STAGE.height / 2) / s.camera.zoom,
+  x: s.camera.x + (p.x - STAGE.width / 2) / lensZoom(s),
+  y: s.camera.y + (p.y - STAGE.height / 2) / lensZoom(s),
 });
 
 // ---------- layout shared with the renderer ----------
 
-/** The HUD follows the screen's edges, not the stage's. */
+/** The HUD follows the screen's edges, not the stage's; on an upright phone, the phone's top and bottom. */
 export const hudLeft = (s: Village) => Math.max(s.safe.left, -240) + 10;
 export const hudRight = (s: Village) => Math.min(s.safe.right, STAGE.width + 240) - 10;
-export const hudBottom = (s: Village) => Math.min(s.safe.bottom, STAGE.height + 60);
+export const hudTop = (s: Village) => (isPortrait(s) ? s.safe.top : 0);
+export const hudBottom = (s: Village) => (isPortrait(s) ? s.safe.bottom : Math.min(s.safe.bottom, STAGE.height + 60));
+/**
+ * Where a call-out that sits `y` px down a landscape screen goes: on an upright phone, in the band
+ * between the HUD and the town, so it covers neither.
+ */
+export const bandY = (s: Village, y: number) => (isPortrait(s) ? y - 92 + s.safe.top + (STAGE.height / 2 - s.safe.top) * 0.42 : y);
 export const screenMiddle = (s: Village) => (Math.max(s.view.left, -240) + Math.min(s.view.right, STAGE.width + 240)) / 2;
 export const RESOURCES: Resource[] = ['gold', 'food'];
 /** The counters along the top left: gold, then food, each led by its icon. */
-export const counterIcon = (s: Village, kind: Resource): Point => ({ x: hudLeft(s) + 18 + RESOURCES.indexOf(kind) * 140, y: 22 });
+export const counterIcon = (s: Village, kind: Resource): Point => ({ x: hudLeft(s) + 18 + RESOURCES.indexOf(kind) * 140, y: hudTop(s) + 22 });
 
 export const PANEL = { width: 440, height: 54 };
 /** The parchment prompt along the bottom, centred on the screen. */

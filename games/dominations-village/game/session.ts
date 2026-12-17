@@ -12,6 +12,7 @@ import {
   FOUNDING,
   GROWING,
   PEON,
+  PORTRAIT,
   RAIDER,
   RESULT_REVEAL,
   SHOTS,
@@ -322,30 +323,44 @@ const stepCamera = (s: Village) => {
   s.camera = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, zoom };
 };
 
+/** A phone held upright: the view is taller than it is wide. */
+export const isPortrait = (s: Village) => s.view.bottom - s.view.top > s.view.right - s.view.left;
+/** The camera's zoom on screen: pulled back on an upright phone so the town fits across it. */
+export const lensZoom = (s: Village) => s.camera.zoom * (isPortrait(s) ? PORTRAIT.zoom : 1);
+
 /** World px to stage px through the camera, which looks at the middle of the stage. */
 export const toScreen = (s: Village, p: Point): Point => ({
-  x: STAGE.width / 2 + (p.x - s.camera.x) * s.camera.zoom,
-  y: STAGE.height / 2 + (p.y - s.camera.y) * s.camera.zoom,
+  x: STAGE.width / 2 + (p.x - s.camera.x) * lensZoom(s),
+  y: STAGE.height / 2 + (p.y - s.camera.y) * lensZoom(s),
 });
 
 export const toWorld = (s: Village, p: Point): Point => ({
-  x: s.camera.x + (p.x - STAGE.width / 2) / s.camera.zoom,
-  y: s.camera.y + (p.y - STAGE.height / 2) / s.camera.zoom,
+  x: s.camera.x + (p.x - STAGE.width / 2) / lensZoom(s),
+  y: s.camera.y + (p.y - STAGE.height / 2) / lensZoom(s),
 });
 
 // ---------- layout shared with the renderer ----------
 
-/** The left HUD column follows the screen's edge, not the stage's. */
+/** The HUD follows the screen's edges, not the stage's; on an upright phone, the phone's top and bottom. */
 export const hudLeft = (s: Village) => Math.max(s.safe.left, -240) + 10;
 export const hudRight = (s: Village) => Math.min(s.safe.right, STAGE.width + 240) - 10;
+export const hudTop = (s: Village) => (isPortrait(s) ? s.safe.top : 0);
+export const hudBottom = (s: Village) => (isPortrait(s) ? s.safe.bottom : Math.min(s.safe.bottom, STAGE.height + 60));
 export const RESOURCES: Resource[] = ['gold', 'food', 'speed'];
 /** The counters along the top: gold, food, then speed-ups, each led by its icon. */
-export const counterIcon = (s: Village, kind: Resource): Point => ({ x: hudLeft(s) + 18 + RESOURCES.indexOf(kind) * 140, y: 22 });
+export const counterIcon = (s: Village, kind: Resource): Point => ({ x: hudLeft(s) + 18 + RESOURCES.indexOf(kind) * 140, y: hudTop(s) + 22 });
 
 export const TRAY = { card: 82, villageStep: 116, towerStep: 102, top: 62 };
 export const trayVisible = (s: Village) => s.scene === 'pickVillage' || (s.scene === 'defense' && s.towers < TOWER_COUNT);
+/** The build menu: down the right edge, or on an upright phone a row of three over the prompt. */
 export const trayCard = (s: Village, index: number): Rect => {
   const step = s.scene === 'defense' ? TRAY.towerStep : TRAY.villageStep;
+  if (isPortrait(s)) {
+    const middle = (s.view.left + s.view.right) / 2;
+    // Room under each card for its price, then the prompt.
+    const y = hudBottom(s) - PANEL.height - 16 - 34 - TRAY.card;
+    return { x: middle + (index - 1) * step - TRAY.card / 2, y, w: TRAY.card, h: TRAY.card };
+  }
   const top = Math.max(TRAY.top, (s.safe.top + s.safe.bottom) / 2 - step * 1.5 + 4);
   return { x: hudRight(s) - TRAY.card - 4, y: top + index * step, w: TRAY.card, h: TRAY.card };
 };
@@ -355,7 +370,7 @@ export const PANEL = { width: 440, height: 54 };
 export const panelRect = (s: Village): Rect => {
   const middle = (Math.max(s.view.left, -240) + Math.min(s.view.right, STAGE.width + 240)) / 2;
   const width = s.scene === 'confirm' ? 330 : PANEL.width;
-  return { x: middle - width / 2, y: Math.min(s.safe.bottom, STAGE.height + 60) - PANEL.height - 16, w: width, h: PANEL.height };
+  return { x: middle - width / 2, y: hudBottom(s) - PANEL.height - 16, w: width, h: PANEL.height };
 };
 export const CHECK_RADIUS = 21;
 /** The green tick at the panel's right end, inside its gold frame; a little high, so its lip clears the frame too. */

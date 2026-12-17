@@ -14,6 +14,7 @@ import {
   FORESTS,
   INTERIOR,
   PLATE_SCALE,
+  PORTRAIT,
   QUICK_VICTORY_SECONDS,
   RESULT_REVEAL,
   ROUND_SECONDS,
@@ -199,11 +200,33 @@ export const DEBRIS_SECONDS = 2.2;
 const DEBRIS_GRAVITY = 560;
 const DEBRIS_COLORS = ['#5b3a24', '#7a4a2a', '#8d8a82', '#a9a397', '#b4532f', '#c4672f', '#3b2a1f'];
 const BLAST_SIZE: Record<TargetKind, number> = { tower: 44, house: 34, market: 42, farm: 36, center: 70 };
+/** A portrait phone: the screen is taller than it is wide. */
+export const isPortrait = (s: Battle) => s.view.bottom - s.view.top > s.view.right - s.view.left;
+/** How much smaller the battlefield is drawn than the stage: 1 in landscape. */
+export const lensZoom = (s: Battle) => (isPortrait(s) ? PORTRAIT.zoom : 1);
+/** A battlefield point on screen, and back; the same point in landscape. */
+export const toScreen = (s: Battle, p: Point): Point => {
+  const z = lensZoom(s);
+  const { pivot } = PORTRAIT;
+  return z === 1 ? p : { x: pivot.x + (p.x - pivot.x) * z, y: pivot.y + (p.y - pivot.y) * z };
+};
+export const toWorld = (s: Battle, p: Point): Point => {
+  const z = lensZoom(s);
+  const { pivot } = PORTRAIT;
+  return z === 1 ? { x: p.x, y: p.y } : { x: pivot.x + (p.x - pivot.x) / z, y: pivot.y + (p.y - pivot.y) / z };
+};
+/** The HUD hangs from the top of the screen in portrait; landscape keeps it on the stage's top edge. */
+export const hudTop = (s: Battle) => (isPortrait(s) ? s.safe.top : 0);
+/** The middle of the screen across. */
+export const hudMiddle = (s: Battle) => (isPortrait(s) ? (s.view.left + s.view.right) / 2 : STAGE.width / 2);
 /** The left HUD column follows the screen's left edge, not the stage's. */
 export const hudLeft = (s: Battle) => Math.max(s.safe.left, -240) + 12;
 export const hudRight = (s: Battle) => Math.min(s.safe.right, STAGE.width) - 12;
-/** The game's top-left counters sit side by side: gold, then food. */
-export const lootIcon = (s: Battle, kind: 'gold' | 'food'): Point => ({ x: hudLeft(s) + (kind === 'gold' ? 14 : 134), y: 18 });
+/** The game's top-left counters sit side by side, gold then food; portrait stacks them to clear the stars. */
+export const lootIcon = (s: Battle, kind: 'gold' | 'food'): Point =>
+  isPortrait(s)
+    ? { x: hudLeft(s) + 14, y: hudTop(s) + (kind === 'gold' ? 18 : 48) }
+    : { x: hudLeft(s) + (kind === 'gold' ? 14 : 134), y: 18 };
 
 /** A tile's height over its width: the grid's squash on screen. */
 const ISO = TILE.height / TILE.width;
@@ -382,8 +405,8 @@ const pushOut = (p: Point, polygon: readonly Point[], margin: number): Point => 
 export const isOutside = (p: Point) => !insidePolygon(p, BASE);
 export const inWoods = (p: Point) => FORESTS.some((forest) => insidePolygon(p, forest));
 
-/** The tray hugs the bottom of the screen; very tall screens keep it near the meadow. */
-export const trayTop = (s: Battle) => Math.min(s.safe.bottom, STAGE.height + 120) - TRAY_HEIGHT;
+/** The tray hugs the bottom of the screen; very tall landscape screens keep it near the meadow. */
+export const trayTop = (s: Battle) => (isPortrait(s) ? s.safe.bottom : Math.min(s.safe.bottom, STAGE.height + 120)) - TRAY_HEIGHT;
 
 export const CARD = { width: 64, height: 79, gap: 11 };
 
@@ -397,16 +420,18 @@ export const traySlot = (s: Battle, index: number): Rect => ({
 
 export const cardRect = (s: Battle, kind: UnitKind): Rect => traySlot(s, UNIT_KINDS.indexOf(kind));
 
-export const endButton = (s: Battle): Rect => ({ x: hudLeft(s), y: 38, w: 124, h: 26 });
+export const endButton = (s: Battle): Rect => ({ x: hudLeft(s), y: hudTop(s) + (isPortrait(s) ? 70 : 38), w: 124, h: 26 });
 
 const inside = (p: Point, r: Rect) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
 
 /** Snaps a tap to the nearest open spot in the meadow: outside the walls and out of the woods. */
 export const deployPoint = (s: Battle, p: Point): Point => {
-  const bottom = trayTop(s) - 10;
+  const bottom = Math.min(trayTop(s), STAGE.height + 8) - 10;
+  const left = Math.max(24, toWorld(s, { x: s.view.left, y: 0 }).x + 24);
+  const right = Math.min(STAGE.width, toWorld(s, { x: s.view.right, y: 0 }).x) - 24;
   let at = p;
   for (let pass = 0; pass < 3; pass++) {
-    at = { x: Math.max(24, Math.min(STAGE.width - 24, at.x)), y: Math.max(24, Math.min(bottom, at.y)) };
+    at = { x: Math.max(left, Math.min(right, at.x)), y: Math.max(24, Math.min(bottom, at.y)) };
     at = pushOut(at, BASE, DEPLOY_MARGIN);
     for (const forest of FORESTS) at = pushOut(at, forest, 14);
   }
@@ -526,7 +551,7 @@ const release = (s: Battle) => {
 
 export const handlePointer = (s: Battle, e: GamePointerEvent) => {
   if (e.phase === 'move') {
-    if (s.holding && !finished(s)) s.holding.at = deployPoint(s, e);
+    if (s.holding && !finished(s)) s.holding.at = deployPoint(s, toWorld(s, e));
     return;
   }
   if (e.phase !== 'down') {
@@ -548,7 +573,7 @@ export const handlePointer = (s: Battle, e: GamePointerEvent) => {
     return;
   }
   release(s);
-  const stream = deploy(s, e);
+  const stream = deploy(s, toWorld(s, e));
   if (!stream) return;
   stream.held = true;
   s.holding = stream;

@@ -9,6 +9,13 @@ export type Stage = Size & {
   alignY?: number;
   /** Where spare width goes: 1 puts it all left of the stage, 0.5 (default) splits it. */
   alignX?: number;
+  /**
+   * Where the stage's top-left corner lies in game coordinates (default 0, 0). A portrait layout can
+   * then be a narrower window into the same coordinates as the landscape one, such as the middle
+   * 600 px of a 960 px scene, so the game keeps a single coordinate system.
+   */
+  x?: number;
+  y?: number;
 };
 
 export const fitStage = (
@@ -16,7 +23,7 @@ export const fitStage = (
   stage: Stage,
   safe: Insets,
 ) => {
-  const { width, height, trimTop = 0, trimBottom = 0, alignY = 0.5, alignX = 0.5 } = stage;
+  const { width, height, trimTop = 0, trimBottom = 0, alignY = 0.5, alignX = 0.5, x = 0, y = 0 } = stage;
   const availableWidth = Math.max(1, viewport.width - safe.left - safe.right);
   const availableHeight = Math.max(1, viewport.height - safe.top - safe.bottom);
   const heightScale = availableHeight / (height - trimTop - trimBottom);
@@ -26,11 +33,11 @@ export const fitStage = (
   const minAspect = Math.min(1, Math.max(0.84, availableWidth / availableHeight));
   const scaleX = Math.min(widthScale, heightScale / minAspect);
   const scaleY = Math.min(scaleX, heightScale);
-  const left = safe.left + (availableWidth - width * scaleX) * alignX;
+  const left = safe.left + (availableWidth - width * scaleX) * alignX - x * scaleX;
   const top =
     safe.top +
     (availableHeight - (height - trimTop - trimBottom) * scaleY) * alignY -
-    trimTop * scaleY;
+    (trimTop + y) * scaleY;
   return { left, top, scaleX, scaleY };
 };
 

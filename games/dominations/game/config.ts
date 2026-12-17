@@ -1,7 +1,13 @@
 import type { Point } from '../../../runtime/types';
 
-/** Landscape, like the game itself; portrait phones get a rotate card. */
+/** Landscape, like the game itself. */
 export const STAGE = { width: 960, height: 540 };
+/**
+ * Portrait phones see a 600-wide window over the meadow and the base, with the battlefield drawn
+ * smaller inside it so the painting from x 262 to 944 fits across, about the window's middle. Top to
+ * bottom it sits midway between the HUD, which reaches `hudDepth` down, and the tray.
+ */
+export const PORTRAIT = { stage: { width: 600, height: 540, x: 303 }, zoom: 0.88, pivotX: 603, hudDepth: 200 };
 /** The battlefield painting is 1280×720; the stage shows it at this scale. */
 export const PLATE_SCALE = 0.75;
 export const ROUND_SECONDS = 90;

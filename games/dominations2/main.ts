@@ -14,7 +14,7 @@ import troopArcher from './assets/troop-archer.webp';
 import troopInfantry from './assets/troop-infantry.webp';
 import troopRider from './assets/troop-rider.webp';
 import victoryIcons from './assets/victory-icons.webp';
-import { STAGE } from './game/config';
+import { PORTRAIT, STAGE } from './game/config';
 import { createRenderer } from './game/render/create-renderer';
 import { createBattle, handlePointer, isStoreTarget, startBattle, step, type Battle } from './game/session';
 import { BATTLE_SOUNDS } from './game/sounds';
@@ -109,7 +109,7 @@ const boot = async () => {
     renderInput,
     stage: { ...STAGE, trimBottom: 40, alignX: 1, alignY: 0 },
     mutePosition: { x: 934, y: 224 },
-    requireLandscape: true,
+    portrait: { stage: PORTRAIT.stage, mutePosition: (safe) => ({ x: safe.right - 26, y: safe.top + 224 }) },
     backdrop: '#55722a',
     soundSprite: BATTLE_SOUNDS,
     isStoreTarget,
@@ -122,7 +122,6 @@ const boot = async () => {
       mute: text('controls.mute'),
       unmute: text('controls.unmute'),
       replay: text('controls.replay'),
-      rotate: text('controls.rotate'),
     },
   });
   loader.done();

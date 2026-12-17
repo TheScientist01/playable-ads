@@ -1,5 +1,10 @@
 /** Landscape, like the game itself; portrait phones get a rotate card. */
 export const STAGE = { width: 960, height: 540 };
+/**
+ * A phone held upright: the middle 600 px of the stage, as tall as the screen allows. The camera
+ * pulls back by `zoom` so the town still fits across, and the HUD pins to the phone's own edges.
+ */
+export const PORTRAIT = { stage: { width: 600, height: 540, x: 180 }, zoom: 0.8 };
 
 export type Shot = { x: number; y: number; zoom: number };
 

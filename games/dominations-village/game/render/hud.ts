@@ -7,6 +7,9 @@ import {
   counterIcon,
   FOREST_TOP,
   hintPoint,
+  hudBottom,
+  hudTop,
+  isPortrait,
   panelRect,
   peonCheck,
   peonPortrait,
@@ -65,15 +68,16 @@ const drawCornerLogo = (c: CanvasRenderingContext2D, s: Village, logo: HTMLImage
   if (!logo) return;
   const size = 96;
   const right = Math.min(s.safe.right, STAGE.width + 240) - 8;
-  const bottom = Math.min(s.safe.bottom, STAGE.height + 60) - 4;
-  c.drawImage(logo, right - size, bottom - size * 0.82, size, size);
+  // Bottom right; on an upright phone the prompt and the build menu need the bottom, so top right.
+  const top = isPortrait(s) ? hudTop(s) - 6 : hudBottom(s) - 4 - size * 0.82;
+  c.drawImage(logo, right - size, top, size, size);
 };
 
 const cardIndex = (s: Village, i: number) => (s.scene === 'defense' ? VILLAGES.length + i : i);
 
 /** A card in the tray: the building on its plot, in the game's gold-framed socket, as its build menu. */
-const drawCard = (c: CanvasRenderingContext2D, s: Village, i: number, art: VillageArt, dx: number) => {
-  const r = trayCard(s, i);
+const drawCard = (c: CanvasRenderingContext2D, s: Village, i: number, art: VillageArt, dx: number, dy: number) => {
+  const r = { ...trayCard(s, i), y: trayCard(s, i).y + dy };
   const x = r.x + dx;
   drawSocket(c, art.sprites, { x, y: r.y, w: r.w, h: r.h }, (inner) => {
     if (art.cards) c.drawImage(art.cards, cardIndex(s, i) * CARD_PX, 0, CARD_PX, CARD_PX, inner.x, inner.y, inner.w, inner.h);
@@ -86,17 +90,23 @@ const drawCard = (c: CanvasRenderingContext2D, s: Village, i: number, art: Villa
   }
 };
 
-/** The build menu down the right edge: it slides in, and a yellow arrow points at the card to take. */
+/**
+ * The build menu: it slides in from the right edge (on an upright phone, up from the bottom), and
+ * a yellow arrow points at the card to take.
+ */
 const drawTray = (c: CanvasRenderingContext2D, s: Village, art: VillageArt) => {
   if (!trayVisible(s)) return;
   const slide = 1 - easeOutBack(clamp01((s.time - s.sceneAt) / 0.4));
-  const dx = slide * 140;
+  const upright = isPortrait(s);
+  const dx = upright ? 0 : slide * 140;
+  const dy = upright ? slide * 200 : 0;
   const count = s.scene === 'defense' ? 3 : VILLAGES.length;
-  for (let i = 0; i < count; i++) drawCard(c, s, i, art, dx);
+  for (let i = 0; i < count; i++) drawCard(c, s, i, art, dx, dy);
   const pick = s.scene === 'defense' ? s.towers % 3 : 1;
   const r = trayCard(s, pick);
   const bob = Math.sin(s.time * 7) * 5;
-  drawArrow(c, art.sprites, r.x + dx - 10 + bob, r.y + r.h / 2, 'right', 44);
+  if (upright) drawArrow(c, art.sprites, r.x + r.w / 2, r.y + dy - 8 + bob, 'down', 44);
+  else drawArrow(c, art.sprites, r.x + dx - 10 + bob, r.y + r.h / 2, 'right', 44);
 };
 
 const prompt = (s: Village, input: RenderInput) => {
