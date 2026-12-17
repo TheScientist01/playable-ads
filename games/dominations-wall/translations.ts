@@ -1,0 +1,21 @@
+/** Every text of the playable: the horde's call-outs, the prompts, and the victory screen. */
+export const TRANSLATIONS = {
+  'banner.horde': { 'en-US': 'THE HORDE IS COMING!' },
+  'banner.charge': { 'en-US': 'CHARGE!' },
+  'banner.saved': { 'en-US': 'TOWN SAVED!' },
+  'prompt.draw': { 'en-US': 'Draw a wall across the pass!' },
+  'prompt.volley': { 'en-US': 'Tap the raiders to fire arrows!' },
+  'prompt.patch': { 'en-US': 'They broke through! Draw over the gap!' },
+  'counter.stone': { 'en-US': 'Stone' },
+  'result.victory': { 'en-US': 'VICTORY!' },
+  'result.title': { 'en-US': 'You held the wall!' },
+  'result.stones': { 'en-US': 'Walls built' },
+  'result.defeated': { 'en-US': 'Raiders defeated' },
+  'result.homes': { 'en-US': 'Buildings saved' },
+  'result.login': { 'en-US': 'Login To Save!' },
+  'result.note': { 'en-US': 'Download now, build your walls higher and lead your nation through the ages!' },
+  'result.cta': { 'en-US': 'Play Now' },
+  'controls.mute': { 'en-US': 'Mute sound' },
+  'controls.unmute': { 'en-US': 'Unmute sound' },
+  'controls.replay': { 'en-US': 'Play again' },
+} as const;

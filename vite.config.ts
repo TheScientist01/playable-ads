@@ -18,6 +18,8 @@ export default defineConfig({
         'dominations-auto.html',
         'dominations-village.html',
         'dominations-empire.html',
+        'dominations-wall.html',
+        'dominations-ages.html',
       ],
     },
   },

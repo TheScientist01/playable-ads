@@ -8,10 +8,12 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build && pnpm export:dominations && pnpm export:village && pnpm export:village-v2",
+    "build": "tsc --noEmit && vite build && pnpm export:dominations && pnpm export:village && pnpm export:village-v2 && pnpm export:wall && pnpm export:ages",
     "export:dominations": "node scripts/export-playable.mjs dominations",
     "export:village": "node scripts/export-playable.mjs dominations-village",
     "export:village-v2": "node scripts/export-playable.mjs dominations-empire",
+    "export:wall": "node scripts/export-playable.mjs dominations-wall",
+    "export:ages": "node scripts/export-playable.mjs dominations-ages",
     "preview": "vite preview",
     "test": "vitest run",
     "factory": "node factory/cli.ts",
