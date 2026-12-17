@@ -4,60 +4,9 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>DomiNations · Build Your Village</title>
-    <style>
-      html,
-      body {
-        margin: 0;
-        background: #3f6a1e;
-      }
-      #loader {
-        position: fixed;
-        inset: 0;
-        z-index: 10;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: 22px;
-        background: radial-gradient(circle at 50% 45%, #5a8a2c 0%, #3f6a1e 55%, #2a4812 100%);
-        transition: opacity 0.35s ease;
-      }
-      #loader.done {
-        opacity: 0;
-        pointer-events: none;
-      }
-      #loader .ring {
-        width: 56px;
-        height: 56px;
-        border-radius: 50%;
-        border: 5px solid rgba(255, 255, 255, 0.18);
-        border-top-color: #f5c542;
-        animation: loader-spin 0.9s linear infinite;
-      }
-      #loader .bar {
-        width: min(220px, 50vw);
-        height: 8px;
-        border-radius: 4px;
-        background: rgba(0, 0, 0, 0.35);
-        box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.15);
-        overflow: hidden;
-      }
-      #loader .fill {
-        width: 4%;
-        height: 100%;
-        border-radius: 4px;
-        background: linear-gradient(#ffe28a, #e0a526);
-        transition: width 0.25s ease;
-      }
-      @keyframes loader-spin {
-        to {
-          transform: rotate(360deg);
-        }
-      }
-    </style>
   </head>
   <body>
-    <div id="loader"><div class="ring"></div><div class="bar"><div class="fill"></div></div></div>
+    <div id="loader" data-theme="dominations" data-title="DomiNations" data-tagline="Build Your Village"></div>
     <div id="game"></div>
     <script type="module" src="/games/dominations-village/main.ts"></script>
   </body>

@@ -1,7 +1,11 @@
 import { defineConfig } from 'vite';
 
+import { withLoader } from './runtime/page-loader';
+
 export default defineConfig({
   appType: 'mpa',
+  // Every game page gets its loading screen from its first paint (runtime/page-loader.ts).
+  plugins: [{ name: 'page-loader', transformIndexHtml: (html) => withLoader(html) }],
   build: {
     rollupOptions: {
       input: [

@@ -25,6 +25,7 @@ export const entryHtml = (slug: string, title: string) => `<!doctype html>
     <title>${title.replace(/[<>&"]/g, '')} · Playable</title>
   </head>
   <body>
+    <div id="loader" data-theme="default" data-title="${title.replace(/[<>&"]/g, '')}"></div>
     <div id="game"></div>
     <script type="module" src="/games/${slug}/main.ts"></script>
   </body>
@@ -75,6 +76,9 @@ Do this:
 2. Where the catalog has nothing usable, crop the element from the clearest frame (that is a "rebuilt" asset).
 3. Write the game: \`games/${run.slug}/main.ts\` with mountPlayable (landscape or portrait as the real game is), the session logic, renderers,
    translations (every visible string), sounds if the catalog has them, the tutorial hand, the win, and the end card with the store button.
+   The page's loading screen is already in \`${run.slug}.html\` (runtime/page-loader.ts): drive it from main.ts with \`pageLoader\`
+   (runtime/playable/loader.ts), giving it the game's logo, its \`onImage\` to \`loadImages\`, and \`done()\` once mounted, as the
+   DomiNations games do. Add a theme in the game's colours to LOADER_THEMES and name it in the page's data-theme.
    Follow the spec's ad timeline: the whole arc compressed into ${AD_SECONDS.min}–${AD_SECONDS.max} seconds, ending on the win and the victory screen,
    then the end card. A viewer who follows the tutorial hand reaches the victory screen by ${AD_SECONDS.max} s, and one who stops tapping
    still gets there because the battle plays on by itself.

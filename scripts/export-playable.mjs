@@ -1,6 +1,8 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { build } from 'vite';
 
+import { withLoader } from '../runtime/page-loader.ts';
+
 const slug = process.argv[2];
 if (!slug || !/^[a-z0-9-]+$/.test(slug)) throw new Error('Expected a game slug.');
 const input = `games/${slug}/main.ts`;
@@ -22,7 +24,7 @@ const [entry, ...extras] = bundle.output;
 if (entry.type !== 'chunk' || extras.length || entry.imports.length || entry.dynamicImports.length) {
   throw new Error('The playable must bundle into one script with no external imports.');
 }
-const template = await readFile(`${slug}.html`, 'utf8');
+const template = withLoader(await readFile(`${slug}.html`, 'utf8'));
 const tag = `<script type="module" src="/${input}"></script>`;
 if (!template.includes(tag)) throw new Error(`Missing ${slug} entry script.`);
 const code = entry.code.replace(/<\/script/gi, '<\\/script');

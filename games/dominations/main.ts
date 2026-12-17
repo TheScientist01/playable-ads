@@ -1,5 +1,7 @@
 import { loadImages, mountPlayable } from '../../runtime/playable/mount-playable';
+import { pageLoader } from '../../runtime/playable/loader';
 
+import logo from './assets/logo.webp';
 import battlefield from './assets/battlefield.webp';
 import cardArcher from './assets/card-archer.webp';
 import cardInfantry from './assets/card-infantry.webp';
@@ -66,6 +68,9 @@ const COPY: BattleCopy = {
   cta: text('result.cta'),
 };
 
+/** The page's loading screen, with the game's art in it as soon as this script runs. */
+const loader = pageLoader({ logo });
+
 const boot = async () => {
   const images = await loadImages({
     battlefield,
@@ -88,7 +93,7 @@ const boot = async () => {
     riderA,
     riderB,
     riderC,
-  });
+  }, loader.onImage);
   const root = document.getElementById('game');
   if (!root) return;
   const renderInput: RenderInput = {
@@ -152,6 +157,7 @@ const boot = async () => {
       rotate: text('controls.rotate'),
     },
   });
+  loader.done();
 };
 
 void boot();

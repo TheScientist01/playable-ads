@@ -1,4 +1,5 @@
 import { loadImages, mountPlayable } from '../../runtime/playable/mount-playable';
+import { pageLoader } from '../../runtime/playable/loader';
 
 import borgiaItalic from './assets/borgia-italic.woff2';
 import borgia from './assets/borgia.woff2';
@@ -35,24 +36,18 @@ const COPY: VillageCopy = {
 
 /**
  * The corner controls sit on the game's blue square button, the icon in white, as its own HUD buttons.
- * The button's face is its top 80% (its lip is below), so each icon is centred on the face, 43% down.
+ * The button's face is its top 80% (its lip is below), so each icon sits on the face, a little above its middle.
  */
 const CONTROLS_CSS = `
 .mg-mute svg,.mg-replay{border:0;border-radius:0;box-shadow:none;color:#fff;
   background:url(${control}) center/100% 100% no-repeat;filter:drop-shadow(0 2px 2px rgba(0,0,0,.45))}
-.mg-mute svg{padding:6px 7px 12px;width:min(22px,5vw);height:min(22px,5vw)}
-.mg-replay{width:44px;height:48px;padding-bottom:7px}
+.mg-mute svg{padding:3px 7px 15px;width:min(22px,5vw);height:min(22px,5vw)}
+.mg-replay{width:44px;height:48px;padding-bottom:12px}
 .mg-replay svg{width:24px;height:24px}
 `;
 
-const loader = document.getElementById('loader');
-const loaderFill = loader?.querySelector<HTMLElement>('.fill');
-
-const hideLoader = () => {
-  if (!loader) return;
-  loader.classList.add('done');
-  loader.addEventListener('transitionend', () => loader.remove(), { once: true });
-};
+/** The page's loading screen, with the game's art in it as soon as this script runs. */
+const loader = pageLoader({ logo });
 
 /** The game's own serif (Borgia, from the game files); canvas text falls back to Georgia without it. */
 const loadFonts = async () => {
@@ -71,9 +66,7 @@ const loadFonts = async () => {
 
 const boot = async () => {
   const [images] = await Promise.all([
-    loadImages({ ground, roads, sprites, cards, logo }, (loaded, total) => {
-      if (loaderFill) loaderFill.style.width = `${(loaded / total) * 100}%`;
-    }),
+    loadImages({ ground, roads, sprites, cards, logo }, loader.onImage),
     loadFonts(),
   ]);
   const root = document.getElementById('game');
@@ -108,7 +101,7 @@ const boot = async () => {
       rotate: text('controls.rotate'),
     },
   });
-  requestAnimationFrame(() => requestAnimationFrame(hideLoader));
+  loader.done();
 };
 
 void boot();

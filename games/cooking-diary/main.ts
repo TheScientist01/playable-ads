@@ -2,6 +2,7 @@ import {
   loadImages,
   mountPlayable,
 } from '../../runtime/playable/mount-playable';
+import { pageLoader } from '../../runtime/playable/loader';
 
 import greenBackground from './assets/cards/green.webp';
 import donutImage from './assets/cards/donut.webp';
@@ -68,6 +69,9 @@ const PHASES: Record<Phase, MiniGamePhase> = {
 
 const AD_ROUND_SECONDS = 60;
 
+/** The page's loading screen, with the game's art in it as soon as this script runs. */
+const loader = pageLoader({ mascot: chef });
+
 const boot = async () => {
   const images = await loadImages({
     blender,
@@ -90,7 +94,7 @@ const boot = async () => {
     plate: greenBackground,
     ribbonWon: goldBackground,
     ribbonLost: violetBackground,
-  });
+  }, loader.onImage);
   const root = document.getElementById('game');
   if (!root) return;
   mountPlayable<GameState, RenderInput>({
@@ -164,6 +168,7 @@ const boot = async () => {
       replay: text('result.retry'),
     },
   });
+  loader.done();
 };
 
 void boot();

@@ -2,6 +2,7 @@ import {
   loadImages,
   mountPlayable,
 } from '../../runtime/playable/mount-playable';
+import { pageLoader } from '../../runtime/playable/loader';
 
 import bunny from './assets/friends/bunny.webp';
 import spray from './assets/friends/spray.webp';
@@ -58,6 +59,9 @@ const PHASES: Record<Phase, MiniGamePhase> = {
   done: 'won',
 };
 
+/** The page's loading screen, with the game's art in it as soon as this script runs. */
+const loader = pageLoader({ logo });
+
 const boot = async () => {
   const images = await loadImages({
     bunny,
@@ -75,7 +79,7 @@ const boot = async () => {
     tabFriends,
     tabFurniture,
     tabPaint,
-  });
+  }, loader.onImage);
   const root = document.getElementById('game');
   if (!root) return;
   mountPlayable<GameState, RenderInput>({
@@ -129,6 +133,7 @@ const boot = async () => {
       replay: text('result.retry'),
     },
   });
+  loader.done();
 };
 
 void boot();

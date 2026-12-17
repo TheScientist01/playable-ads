@@ -1,5 +1,7 @@
 import { loadImages, mountPlayable } from '../../runtime/playable/mount-playable';
+import { pageLoader } from '../../runtime/playable/loader';
 
+import logo from './assets/logo.webp';
 import base from './assets/base.webp';
 import cardArcher from './assets/card-archer.webp';
 import cardInfantry from './assets/card-infantry.webp';
@@ -58,14 +60,8 @@ const COPY: BattleCopy = {
   cta: text('result.cta'),
 };
 
-const loader = document.getElementById('loader');
-const loaderFill = loader?.querySelector<HTMLElement>('.fill');
-
-const hideLoader = () => {
-  if (!loader) return;
-  loader.classList.add('done');
-  loader.addEventListener('transitionend', () => loader.remove(), { once: true });
-};
+/** The page's loading screen, with the game's art in it as soon as this script runs. */
+const loader = pageLoader({ logo });
 
 const boot = async () => {
   const images = await loadImages(
@@ -83,9 +79,7 @@ const boot = async () => {
       troopArcher,
       troopRider,
     },
-    (loaded, total) => {
-      if (loaderFill) loaderFill.style.width = `${(loaded / total) * 100}%`;
-    },
+    loader.onImage,
   );
   const root = document.getElementById('game');
   if (!root) return;
@@ -131,7 +125,7 @@ const boot = async () => {
       rotate: text('controls.rotate'),
     },
   });
-  requestAnimationFrame(() => requestAnimationFrame(hideLoader));
+  loader.done();
 };
 
 void boot();

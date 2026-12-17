@@ -1,5 +1,7 @@
 import { loadImages, mountPlayable } from '../../runtime/playable/mount-playable';
+import { pageLoader } from '../../runtime/playable/loader';
 
+import logo from './assets/logo.webp';
 import borgiaItalic from './assets/borgia-italic.woff2';
 import borgia from './assets/borgia.woff2';
 import base from './assets/base.webp';
@@ -66,8 +68,11 @@ const loadFonts = async () => {
   );
 };
 
+/** The page's loading screen, with the game's art in it as soon as this script runs. */
+const loader = pageLoader({ logo });
+
 const boot = async () => {
-  const [images] = await Promise.all([loadImages({ ground, base, sprites }), loadFonts()]);
+  const [images] = await Promise.all([loadImages({ ground, base, sprites }, loader.onImage), loadFonts()]);
   const root = document.getElementById('game');
   if (!root) return;
   const renderInput: RenderInput = {
@@ -107,6 +112,7 @@ const boot = async () => {
       replay: text('controls.replay'),
     },
   });
+  loader.done();
 };
 
 void boot();

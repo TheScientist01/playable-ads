@@ -2,6 +2,7 @@ import {
   loadImages,
   mountPlayable,
 } from '../../runtime/playable/mount-playable';
+import { pageLoader } from '../../runtime/playable/loader';
 
 import lilitaOne from './assets/fonts/lilita-one.woff2';
 import avatarPlayer from './assets/real/avatar-player.webp';
@@ -78,6 +79,9 @@ const loadDisplayFont = async () => {
   document.fonts.add(await face.load());
 };
 
+/** The page's loading screen, with the game's art in it as soon as this script runs. */
+const loader = pageLoader({ mascot: king });
+
 const boot = async () => {
   const [images] = await Promise.all([
     loadImages({
@@ -96,7 +100,7 @@ const boot = async () => {
       emblem,
       avatarPlayer,
       avatarRival,
-    }),
+    }, loader.onImage),
     loadDisplayFont().catch(() => undefined),
   ]);
   const root = document.getElementById('game');
@@ -162,6 +166,7 @@ const boot = async () => {
       replay: text('result.retry'),
     },
   });
+  loader.done();
 };
 
 void boot();
