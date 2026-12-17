@@ -64,6 +64,8 @@ export const MEDIEVAL = {
 export const AGE_GLOW = 2.6;
 
 export const RESULT_REVEAL = 0.5;
+/** The crowns the end card promises alongside the gold and food. */
+export const REWARD_CROWNS = 100;
 /** Seconds after the victory screen shows when each star drops into the medal, and how long it falls. */
 export const VICTORY_STARS = [0.55, 0.8, 1.05];
 export const STAR_DROP = 0.28;

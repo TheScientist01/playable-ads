@@ -92,11 +92,15 @@ const drawAgeBar = (c: CanvasRenderingContext2D, s: Village, input: RenderInput)
     c.save();
     c.globalCompositeOperation = 'lighter';
     c.globalAlpha = 0.35 + 0.25 * Math.sin(s.time * 8);
-    const glow = c.createRadialGradient(middle, y, 10, middle, y, width * 0.6);
+    // An oval glow round the bar, faded out fully inside the square it is painted in, so it shows no edge.
+    const r = width * 0.6;
+    c.translate(middle, y);
+    c.scale(1, 0.3);
+    const glow = c.createRadialGradient(0, 0, 10, 0, 0, r);
     glow.addColorStop(0, 'rgba(255, 220, 120, 0.8)');
     glow.addColorStop(1, 'rgba(255, 200, 80, 0)');
     c.fillStyle = glow;
-    c.fillRect(middle - width, y - 40, width * 2, 80);
+    c.fillRect(-r, -r, r * 2, r * 2);
     c.restore();
   }
   text(c, copy.ages[s.age + 1].toUpperCase(), middle + 10, y + 1, { size: 15, align: 'center', fill: CREAM, stroke: 0.16, maxWidth: width - 50 });
@@ -159,9 +163,11 @@ const drawPrompt = (c: CanvasRenderingContext2D, s: Village, input: RenderInput)
 /** The level-up ribbon with an age's name on its band, `width` px wide, centred on (x, y). */
 const drawAgeRibbon = (c: CanvasRenderingContext2D, art: VillageArt, label: string, x: number, y: number, width: number) => {
   piece(c, art.sprites, 'ribbon', x, y, width);
-  // The band sits 30 px under the middle of a 480 px ribbon and is 206 px across.
+  // On a 480 px ribbon the text sits 36 px under the middle, on the front band's middle, and keeps
+  // within 176 px so it stays clear of the curls at the band's ends.
   const k = width / 480;
-  text(c, label.toUpperCase(), x, y + 30 * k, { size: 34 * k * 1.15, align: 'center', fill: goldFill(c, y + 30 * k - 18, y + 30 * k + 18), stroke: 0.1, maxWidth: 206 * k });
+  const band = y + 36 * k;
+  text(c, label.toUpperCase(), x, band, { size: 36 * k, align: 'center', fill: goldFill(c, band - 18, band + 18), stroke: 0.1, maxWidth: 176 * k });
 };
 
 /**

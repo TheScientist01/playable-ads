@@ -44,7 +44,7 @@ GROUND_RES = 0.85
 # Atlas px per HD px, per kind of sprite: troops are drawn larger than buildings, so they keep every pixel.
 PACK = {'building': 0.55, 'unit': 1.0}
 # HUD icons and panel pieces, packed to a height in atlas px.
-UI = {'coin_icon': 64, 'food_icon': 64, 'speedups_gold': 76, 'checkmark': 96, 'workerhead': 68, 'workerheadb': 68}
+UI = {'coin_icon': 64, 'food_icon': 64, 'crown_icon': 72, 'speedups_gold': 76, 'checkmark': 96, 'workerhead': 68, 'workerheadb': 68}
 # The game's own HUD chrome at native size: pieces cut from its HUD atlas (the APK's slices) and
 # its UI bundles. Frames, plaques and buttons are drawn nine-sliced at any size.
 CHROME_SLICES = {

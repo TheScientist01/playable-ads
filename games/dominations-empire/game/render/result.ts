@@ -1,13 +1,14 @@
 import { drawTapHint } from '../../../../runtime/tutorial-hand';
-import { RESULT_REVEAL, STAGE, STAR_DROP, VICTORY_STARS } from '../config';
-import { RESOURCES, type Resource, type Village } from '../session';
+import { RESULT_REVEAL, REWARD_CROWNS, STAGE, STAR_DROP, VICTORY_STARS } from '../config';
+import { type Village } from '../session';
 import { AGES, FRAMES, MEDAL_SLOTS } from '../village-art';
 
-import { clamp01, drawArrow, drawGameButton, easeOutBack, formatNumber, icon, piece, SERIF_ITALIC, text, wrap, type RenderInput } from './art';
+import { clamp01, drawArrow, drawGameButton, easeOutBack, formatNumber, icon, piece, SERIF, SERIF_ITALIC, text, wrap, type RenderInput } from './art';
 
 const COLUMN = { x: 712, title: 64, ages: 156, names: 214, loot: 266, login: 322, note: 358 };
 export const CTA = { x: 600, y: 444, w: 230, h: 44 };
-const ICON: Record<Resource, string> = { gold: 'coin_icon', food: 'food_icon' };
+/** The rewards row: each icon's height, the space between icon and number, and between rewards. */
+const LOOT = { icon: 38, size: 28, pad: 8, gap: 30 };
 /** The three Town Centers of the journey across the column, and how wide each is drawn. */
 const JOURNEY = [
   { sprite: AGES.camp[0].sprite, dx: -150, width: 104 },
@@ -25,8 +26,8 @@ const goldFill = (c: CanvasRenderingContext2D, top: number, bottom: number) => {
 
 /** Where the victory sign stands: the medal's middle, the ribbon under it, and their sizes (stage px). */
 const SIGN = { x: 244, medalY: 184, ribbonY: 292, medal: 1.12, ribbon: 480 };
-/** The ribbon's front band, from the ribbon's middle: the text sits on it. */
-const BAND = { y: 30, width: 206 };
+/** The ribbon's front band, from the ribbon's middle: the text sits on its middle, clear of the curls. */
+const BAND = { y: 36, width: 176 };
 
 /** The game's god rays, turning slowly behind the medal. */
 const drawRays = (c: CanvasRenderingContext2D, sheet: HTMLImageElement | undefined, time: number, strength: number) => {
@@ -117,6 +118,29 @@ const drawJourney = (c: CanvasRenderingContext2D, s: Village, input: RenderInput
   });
 };
 
+/** Gold, food and crowns in one row centred under the journey, laid out on their final numbers so nothing shifts as they count up. */
+const drawLoot = (c: CanvasRenderingContext2D, s: Village, input: RenderInput, t: number, count: number) => {
+  const sheet = input.art.sprites;
+  const rewards = [
+    { icon: 'coin_icon', total: s.gold },
+    { icon: 'food_icon', total: s.food },
+    { icon: 'crown_icon', total: REWARD_CROWNS },
+  ];
+  c.save();
+  c.font = `${LOOT.size}px ${SERIF}`;
+  const widths = rewards.map((r) => LOOT.icon + LOOT.pad + c.measureText(formatNumber(r.total)).width);
+  c.restore();
+  let x = COLUMN.x - (widths.reduce((a, b) => a + b, 0) + LOOT.gap * (rewards.length - 1)) / 2;
+  rewards.forEach((r, i) => {
+    c.save();
+    c.globalAlpha = clamp01((t - 1.15 - i * 0.12) / 0.25);
+    icon(c, sheet, r.icon, x + LOOT.icon / 2, COLUMN.loot, LOOT.icon);
+    text(c, formatNumber(r.total * count), x + LOOT.icon + LOOT.pad, COLUMN.loot + 2, { size: LOOT.size, stroke: 0.12 });
+    c.restore();
+    x += widths[i] + LOOT.gap;
+  });
+};
+
 /** The game's victory screen over the dimmed town: the medal and ribbon on the left, the journey, the loot and the pitch on the right. */
 export const drawResult = (c: CanvasRenderingContext2D, s: Village, input: RenderInput) => {
   const t = s.endTime - RESULT_REVEAL;
@@ -136,7 +160,7 @@ export const drawResult = (c: CanvasRenderingContext2D, s: Village, input: Rende
     c.translate(SIGN.x, SIGN.ribbonY);
     c.scale(ribbonIn, ribbonIn);
     piece(c, sheet, 'ribbon', 0, 0, SIGN.ribbon);
-    text(c, copy.victory, 0, BAND.y, { size: 44, align: 'center', fill: goldFill(c, BAND.y - 22, BAND.y + 22), stroke: 0.09, maxWidth: BAND.width });
+    text(c, copy.victory, 0, BAND.y, { size: 38, align: 'center', fill: goldFill(c, BAND.y - 22, BAND.y + 22), stroke: 0.09, maxWidth: BAND.width });
     c.restore();
   }
   const medalIn = easeOutBack(clamp01(t / 0.45));
@@ -162,14 +186,7 @@ export const drawResult = (c: CanvasRenderingContext2D, s: Village, input: Rende
   c.globalAlpha = 1;
   drawJourney(c, s, input, t);
   const count = clamp01((t - 1.2) / 0.9);
-  RESOURCES.forEach((kind, i) => {
-    const x = COLUMN.x + (i === 0 ? -150 : 20);
-    c.save();
-    c.globalAlpha = clamp01((t - 1.15 - i * 0.12) / 0.25);
-    icon(c, art.sprites, ICON[kind], x, COLUMN.loot, 38);
-    text(c, formatNumber(s[kind] * count), x + 26, COLUMN.loot + 2, { size: 28, stroke: 0.12 });
-    c.restore();
-  });
+  drawLoot(c, s, input, t, count);
 
   c.globalAlpha = clamp01((t - 1.4) / 0.3);
   text(c, copy.loginToSave, COLUMN.x, COLUMN.login, { size: 32, italic: true, align: 'center', fill: goldFill(c, COLUMN.login - 16, COLUMN.login + 16), stroke: 0.1 });

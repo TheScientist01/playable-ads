@@ -42,6 +42,8 @@ export const FELLING = { treeHits: 2, thicketHits: 2, fall: 0.5, tree: { x: 17, 
 export const FOUNDING = { first: 0.35, gap: 0.22, settle: 1.5 };
 export const GROWING = { decor: 0.25, homes: 0.7, homeGap: 0.13, wallRate: 70, hold: 1.2 };
 export const RESULT_REVEAL = 0.5;
+/** The crowns the end card promises alongside the gold and food. */
+export const REWARD_CROWNS = 100;
 /** Seconds after the victory screen shows when each star drops into the medal, and how long it falls. */
 export const VICTORY_STARS = [0.55, 0.8, 1.05];
 export const STAR_DROP = 0.28;

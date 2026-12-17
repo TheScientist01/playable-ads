@@ -1,13 +1,12 @@
 import { drawTapHint } from '../../../../runtime/tutorial-hand';
-import { RESULT_REVEAL, STAGE, STAR_DROP, VICTORY_STARS } from '../config';
-import { RESOURCES, type Resource, type Village } from '../session';
+import { RESULT_REVEAL, REWARD_CROWNS, STAGE, STAR_DROP, VICTORY_STARS } from '../config';
+import { type Village } from '../session';
 import { FRAMES, MEDAL_SLOTS } from '../village-art';
 
 import { clamp01, drawGameButton, easeOutBack, formatNumber, icon, SERIF_ITALIC, text, wrap, type RenderInput } from './art';
 
 const COLUMN = { x: 712, title: 74, rows: 136, gap: 56, login: 318, note: 360 };
 export const CTA = { x: 600, y: 444, w: 230, h: 44 };
-const ICON: Record<Resource, string> = { gold: 'coin_icon', food: 'food_icon', speed: 'speedups_gold' };
 
 const goldFill = (c: CanvasRenderingContext2D, top: number, bottom: number) => {
   const g = c.createLinearGradient(0, top, 0, bottom);
@@ -19,8 +18,8 @@ const goldFill = (c: CanvasRenderingContext2D, top: number, bottom: number) => {
 
 /** Where the victory sign stands: the medal's middle, the ribbon under it, and their sizes (stage px). */
 const SIGN = { x: 244, medalY: 184, ribbonY: 292, medal: 1.12, ribbon: 480 };
-/** The ribbon's front band, from the ribbon's middle: the text sits on it. */
-const BAND = { y: 30, width: 206 };
+/** The ribbon's front band, from the ribbon's middle: the text sits on its middle, clear of the curls. */
+const BAND = { y: 36, width: 176 };
 
 /** A frame of the atlas drawn `width` px wide, centred on (x, y). */
 const piece = (c: CanvasRenderingContext2D, sheet: HTMLImageElement | undefined, name: string, x: number, y: number, width: number) => {
@@ -106,7 +105,7 @@ export const drawResult = (c: CanvasRenderingContext2D, s: Village, input: Rende
     c.translate(SIGN.x, SIGN.ribbonY);
     c.scale(ribbonIn, ribbonIn);
     piece(c, sheet, 'ribbon', 0, 0, SIGN.ribbon);
-    text(c, copy.victory, 0, BAND.y, { size: 44, align: 'center', fill: goldFill(c, BAND.y - 22, BAND.y + 22), stroke: 0.09, maxWidth: BAND.width });
+    text(c, copy.victory, 0, BAND.y, { size: 38, align: 'center', fill: goldFill(c, BAND.y - 22, BAND.y + 22), stroke: 0.09, maxWidth: BAND.width });
     c.restore();
   }
   const medalIn = easeOutBack(clamp01(t / 0.45));
@@ -130,13 +129,19 @@ export const drawResult = (c: CanvasRenderingContext2D, s: Village, input: Rende
   c.fillStyle = rule;
   c.fillRect(COLUMN.x - 120, COLUMN.title + 24, 240, 2);
   const count = clamp01((t - 0.5) / 1);
-  RESOURCES.forEach((kind, i) => {
+  // The rewards: the gold and food the village earned, and the crowns that come with the win.
+  const rewards = [
+    { icon: 'coin_icon', total: s.gold },
+    { icon: 'food_icon', total: s.food },
+    { icon: 'crown_icon', total: REWARD_CROWNS },
+  ];
+  rewards.forEach((reward, i) => {
     const y = COLUMN.rows + i * COLUMN.gap;
     const rowIn = clamp01((t - 0.45 - i * 0.12) / 0.25);
     c.save();
     c.globalAlpha *= rowIn;
-    icon(c, art.sprites, ICON[kind], COLUMN.x - 46, y, 40);
-    text(c, formatNumber(s[kind] * count), COLUMN.x - 16, y + 2, { size: 30, stroke: 0.12 });
+    icon(c, art.sprites, reward.icon, COLUMN.x - 46, y, 40);
+    text(c, formatNumber(reward.total * count), COLUMN.x - 16, y + 2, { size: 30, stroke: 0.12 });
     c.restore();
   });
 
